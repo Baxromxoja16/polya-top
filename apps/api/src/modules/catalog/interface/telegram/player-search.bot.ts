@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { GeoPoint } from '@polya/shared-kernel';
-import { type Composer, InlineKeyboard, Keyboard } from 'grammy';
+import { type Composer, GrammyError, InlineKeyboard, Keyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
 import {
   type BotFeature,
@@ -37,6 +37,8 @@ interface SearchState {
 @Injectable()
 @TelegramFeature(FeatureOrder.MODULE + 20)
 export class PlayerSearchBotFeature implements BotFeature {
+  readonly #logger = new Logger(PlayerSearchBotFeature.name);
+
   constructor(
     private readonly catalog: CatalogQueries,
     private readonly geography: GeographyQueries,
@@ -148,9 +150,21 @@ export class PlayerSearchBotFeature implements BotFeature {
     const text = venueCardText(card, ctx.lang);
     const photo = card.venue.photos[0];
     // Telegram caption chegarasi 1024 belgi
-    if (photo && text.length <= 1024)
-      await ctx.replyWithPhoto(photo, { caption: text, reply_markup: kb });
-    else await ctx.reply(text, { reply_markup: kb });
+    if (photo && text.length <= 1024) {
+      try {
+        await ctx.replyWithPhoto(photo, { caption: text, reply_markup: kb });
+        return true;
+      } catch (error) {
+        // file_id faqat uni qabul qilgan botda ishlaydi (boshqa token/bazadan ko'chirilgan rasm) —
+        // kartochka rasmsiz chiqadi, foydalanuvchi xatoni ko'rmaydi
+        if (!(error instanceof GrammyError && error.error_code === 400)) throw error;
+        this.#logger.warn(
+          { venueId: card.venue.id, err: error.description },
+          'Venue photo rejected',
+        );
+      }
+    }
+    await ctx.reply(text, { reply_markup: kb });
     return true;
   }
 

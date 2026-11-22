@@ -28,12 +28,14 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
   let calls: ApiCall[];
   let player: TelegramUserSim;
   let city: CityView;
+  let failNext: ReturnType<typeof createTestBot>['failNext'];
   const admin: Actor = { userId: 'a'.repeat(24), roles: ['ADMIN'], phone: null, cityId: null };
 
   beforeAll(async () => {
     infra = await startInfra();
     const test = createTestBot();
     calls = test.calls;
+    failNext = test.failNext;
     app = await createTestApp(
       { MONGO_URI: infra.mongoUri, REDIS_URL: infra.redisUrl },
       { bot: test.bot },
@@ -186,5 +188,22 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
     const other = texts(await player.send('21maktab'))[0];
     expect(other).toContain('1. Olmaliq Arena');
     expect(other).not.toContain('Metallurg');
+  });
+
+  it('a photo from another bot (foreign file_id) does not break the card — it falls back to text', async () => {
+    const db = app.get<Connection>(getConnectionToken());
+    await db
+      .collection('venues')
+      .updateOne({ name: 'Olmaliq Arena' }, { $set: { photos: ['AgACAgIAAxk-foreign-bot'] } });
+    const list = await player.send('21maktab');
+    failNext(960_001, {
+      error_code: 400,
+      description: 'Bad Request: wrong file identifier/HTTP URL specified',
+    });
+    const out = await player.press(buttons(list)[0] as string);
+    expect(out.map((c) => c.method)).toContain('sendPhoto');
+    const card = out.find((c) => c.method === 'sendMessage');
+    expect(String(card?.payload.text)).toContain('🏟 Olmaliq Arena');
+    expect(buttons([card as ApiCall]).length).toBeGreaterThan(0);
   });
 });
