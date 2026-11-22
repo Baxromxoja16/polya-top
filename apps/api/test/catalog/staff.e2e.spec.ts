@@ -150,7 +150,7 @@ describe('Venue staff (e2e): TZ 3, 4.6, 4.9, EC-D1, EC-D3', () => {
   it('staff sees the staff panel, but cannot edit the venue or manage staff', async () => {
     const panel = await u(STAFF).send('🏟 Stadion egasiman');
     expect(texts(panel)[0]).toContain("👥 Siz xodim bo'lgan stadionlar:\n• Arena");
-    expect(buttons(panel)).toEqual(['bk:own:pending', 'bk:own:today']);
+    expect(buttons(panel)).toEqual(['bk:own:pending', 'bk:own:today', 'sb:own']);
     const sf = await u(STAFF).press(`cat:sfi:${venueId}`);
     expect(texts(sf).join()).not.toContain('?start=sf_');
   });

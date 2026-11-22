@@ -17,6 +17,7 @@ import type { Booking } from '../../domain/booking.js';
 import { isUnreliable } from '../../domain/reputation.js';
 import { bookingErrors, bookingMessages, formatSum, ownerText } from './booking.messages.js';
 import { formatRange, formatTime } from './booking-format.js';
+import { standingMessages } from './standing.messages.js';
 
 const ID = '([0-9a-f]{24})';
 const SUBMIT = 'booking.submit';
@@ -145,6 +146,9 @@ export class BookingFlowBotFeature implements BotFeature {
       text,
       new InlineKeyboard()
         .text(m.btnConfirm, `bk:ok:${pitchId}:${sec}:${hours}`)
+        .row()
+        // TZ SB-1a: shu vaqtni har hafta band qilish
+        .text(standingMessages[ctx.lang].btnStanding, `sb:n:${pitchId}:${sec}:${hours}`)
         .row()
         .text(m.btnBack, `bk:t:${pitchId}:${sec}`),
     );

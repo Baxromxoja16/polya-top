@@ -19,6 +19,7 @@ import { type Booking, type BookingStatus, FREE_CANCEL_HOURS } from '../../domai
 import { formatSum } from './booking.messages.js';
 import { actorOf } from './booking-flow.bot.js';
 import { formatRange } from './booking-format.js';
+import { standingMessages } from './standing.messages.js';
 
 const ID = '([0-9a-f]{24})';
 const WEEK_MS = 7 * 86_400_000;
@@ -157,6 +158,16 @@ export class MyBookingsBotFeature implements BotFeature {
     bot.callbackQuery(new RegExp(`^bk:pcy:${ID}$`), async (ctx) => {
       const t = m[ctx.lang];
       const result = await this.bookings.cancelByPlayer(actorOf(ctx), ctx.match[1] as string);
+      // TZ SB-6: doimiy bron haftasi — o'tkazish oqimi (limit va Owner'ga xabarsiz)
+      if (!result.ok && result.error === 'SERIES_WEEK') {
+        await ctx.answerCallbackQuery();
+        return void (await ctx.reply(standingMessages[ctx.lang].btnSkip, {
+          reply_markup: new InlineKeyboard().text(
+            standingMessages[ctx.lang].btnSkip,
+            `sb:s:${ctx.match[1]}`,
+          ),
+        }));
+      }
       if (!result.ok)
         return void (await ctx.answerCallbackQuery({ text: t.cannotCancel, show_alert: true }));
       await ctx.answerCallbackQuery();
@@ -199,9 +210,12 @@ export class MyBookingsBotFeature implements BotFeature {
     const lines = items.map((b) => {
       const c = contexts.get(b.pitchId);
       const when = c ? formatRange(b.range, c.timeZone, ctx.lang) : '';
-      kb.text(`${STATUS_ICON[b.status]} ${c?.venue.name ?? '—'} · ${when}`, `bk:v:${b.id}`).row();
-      return `${STATUS_ICON[b.status]} ${c?.venue.name ?? '—'} · ${when} · ${t.status(b.status)}`;
+      const icon = `${STATUS_ICON[b.status]}${b.seriesId ? '🔁' : ''}`;
+      kb.text(`${icon} ${c?.venue.name ?? '—'} · ${when}`, `bk:v:${b.id}`).row();
+      return `${icon} ${c?.venue.name ?? '—'} · ${when} · ${t.status(b.status)}`;
     });
+    // TZ SB-13
+    if (kind === 'upcoming') kb.text(standingMessages[ctx.lang].btnMine, 'sb:mine').row();
     if (kind === 'upcoming') kb.text(t.btnHistory, 'bk:hist');
     else kb.text(t.btnBack, 'bk:mine');
     const empty = kind === 'upcoming' ? t.empty : t.historyEmpty;
@@ -214,7 +228,11 @@ export class MyBookingsBotFeature implements BotFeature {
   private async details(ctx: BotContext, b: Booking, c: PitchContext): Promise<void> {
     const t = m[ctx.lang];
     const kb = new InlineKeyboard();
-    if (b.isActive && b.range.start > this.clock.now()) kb.text(t.btnCancel, `bk:pc:${b.id}`).row();
+    if (b.isActive && b.range.start > this.clock.now()) {
+      // TZ SB-6: doimiy bron haftasi bekor qilinmaydi — o'tkaziladi
+      if (b.seriesId) kb.text(standingMessages[ctx.lang].btnSkip, `sb:s:${b.id}`).row();
+      else kb.text(t.btnCancel, `bk:pc:${b.id}`).row();
+    }
     if (b.status === 'COMPLETED') kb.text('⭐', `rv:start:${b.id}`);
     if (b.source === 'BOT' && !b.isActive) kb.text(t.btnAgain, `bk:again:${b.id}`).row();
     kb.text(t.btnBack, 'bk:mine');

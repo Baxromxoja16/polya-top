@@ -18,11 +18,14 @@ import { IdentityQueries } from '../../../identity/index.js';
 import { AvailabilityService } from '../../../scheduling/index.js';
 import { BookingQueries } from '../../application/booking.queries.js';
 import { BookingService } from '../../application/booking.service.js';
+import { StandingBookingService } from '../../application/standing-booking.service.js';
 import type { Booking } from '../../domain/booking.js';
 import { bookingMessages, formatSum } from './booking.messages.js';
 import { actorOf, BookingFlowBotFeature } from './booking-flow.bot.js';
 import { formatRange, formatTime } from './booking-format.js';
 import { STATUS_ICON } from './my-bookings.bot.js';
+import { StandingBotFeature } from './standing.bot.js';
+import { standingOwnerText } from './standing.messages.js';
 
 const ID = '([0-9a-f]{24})';
 const AWAIT_GUEST = 'booking.guest';
@@ -110,6 +113,8 @@ export class OwnerBookingsBotFeature implements BotFeature {
     private readonly identity: IdentityQueries,
     private readonly flow: BookingFlowBotFeature,
     private readonly clock: Clock,
+    private readonly standing: StandingBookingService,
+    private readonly standingBot: StandingBotFeature,
   ) {}
 
   register(bot: Composer<BotContext>): void {
@@ -124,6 +129,9 @@ export class OwnerBookingsBotFeature implements BotFeature {
       this.ack(ctx, async () => {
         const r = await this.bookings.markNoShow(actorOf(ctx), ctx.match[1] as string);
         await ctx.reply(r.ok ? m[ctx.lang].noShowDone : m[ctx.lang].failed);
+        // TZ SB-11: doimiy bronda 8 haftada 2-NO_SHOW — seriya to'xtaydi
+        const ended = r.ok ? await this.standing.afterNoShow(r.value.id) : null;
+        if (ended) await this.standingBot.notifyTerminated(ended);
       }),
     );
 
@@ -145,7 +153,10 @@ export class OwnerBookingsBotFeature implements BotFeature {
           {
             reply_markup: new InlineKeyboard()
               .text(m[ctx.lang].btnManual, `bk:om:${pitchId}:${sec}`)
-              .text(m[ctx.lang].btnBlock, `bk:ob:${pitchId}:${sec}`),
+              .text(m[ctx.lang].btnBlock, `bk:ob:${pitchId}:${sec}`)
+              .row()
+              // TZ SB-1b/c
+              .text(standingOwnerText.btnOpen, `sb:om:${pitchId}:${sec}`),
           },
         );
       }),
@@ -277,7 +288,7 @@ export class OwnerBookingsBotFeature implements BotFeature {
       const c = contexts.get(b.pitchId);
       const p = await this.person(b);
       lines.push(
-        `${STATUS_ICON[b.status]} ${c ? formatRange(b.range, c.timeZone, ctx.lang).split(' · ')[1] : ''} · ${c?.pitchName ?? ''} · ${p.name} · ${p.phone}`,
+        `${STATUS_ICON[b.status]}${b.seriesId ? '🔁' : ''} ${c ? formatRange(b.range, c.timeZone, ctx.lang).split(' · ')[1] : ''} · ${c?.pitchName ?? ''} · ${p.name} · ${p.phone}`,
       );
       if (b.status === 'COMPLETED' && b.source === 'BOT')
         kb.text(t.btnNoShow(p.name), `bk:ns:${b.id}`).row();

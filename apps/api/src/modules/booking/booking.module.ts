@@ -32,6 +32,7 @@ import { BookingFlowBotFeature } from './interface/telegram/booking-flow.bot.js'
 import { MyBookingsBotFeature } from './interface/telegram/my-bookings.bot.js';
 import { OwnerBookingsBotFeature } from './interface/telegram/owner-bookings.bot.js';
 import { SlotWatchBotFeature } from './interface/telegram/slot-watch.bot.js';
+import { StandingBotFeature } from './interface/telegram/standing.bot.js';
 
 /** Booking (TZ 4.4) — core domain. */
 @Module({
@@ -60,6 +61,7 @@ import { SlotWatchBotFeature } from './interface/telegram/slot-watch.bot.js';
     BookingFlowBotFeature,
     MyBookingsBotFeature,
     OwnerBookingsBotFeature,
+    StandingBotFeature,
     BookingSweeper,
   ],
   exports: [BookingService, BookingQueries, BookingSweeper, StandingBookingService],

@@ -181,6 +181,7 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     // Booking konteksti ekranlari (Catalog Booking'ni bilmaydi — faqat callback protokoli)
     if (venues.length)
       kb.text(m.btnPending, 'bk:own:pending').text(m.btnToday, 'bk:own:today').row();
+    if (venues.length) kb.text(m.btnStanding, 'sb:own').row();
     kb.text(m.btnAddVenue, 'cat:new');
     // TZ 4.6: kunlik jadval sozlamasi — Identity (`id:daily:*`)
     if (venues.length) {

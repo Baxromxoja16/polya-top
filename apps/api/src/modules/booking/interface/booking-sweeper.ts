@@ -17,12 +17,14 @@ import { IdentityQueries } from '../../identity/index.js';
 import { SLOT_MINUTES } from '../../scheduling/index.js';
 import { BookingService } from '../application/booking.service.js';
 import { SlotWatchService } from '../application/slot-watch.service.js';
+import { StandingBookingService } from '../application/standing-booking.service.js';
 import type { Booking } from '../domain/booking.js';
 import { bookingMessages, ownerText } from './telegram/booking.messages.js';
 import { BookingFlowBotFeature } from './telegram/booking-flow.bot.js';
 import { formatRange, formatTime } from './telegram/booking-format.js';
 import { STATUS_ICON } from './telegram/my-bookings.bot.js';
 import { freedKeyboard, watchMessages } from './telegram/slot-watch.bot.js';
+import { StandingBotFeature } from './telegram/standing.bot.js';
 
 /** TZ 4.6: Owner'ga ertangi jadval shu soatdan keyin (shahar vaqti) */
 const DAILY_HOUR = 21;
@@ -34,6 +36,10 @@ export interface SweepReport {
   nudges: number;
   daily: number;
   watches: number;
+  /** TZ SB-8 */
+  weekly: number;
+  /** TZ SB-9 */
+  endingNotices: number;
 }
 
 /**
@@ -57,6 +63,8 @@ export class BookingSweeper implements OnApplicationBootstrap, OnApplicationShut
     private readonly clock: Clock,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly watches: SlotWatchService,
+    private readonly standing: StandingBookingService,
+    private readonly standingBot: StandingBotFeature,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -76,6 +84,8 @@ export class BookingSweeper implements OnApplicationBootstrap, OnApplicationShut
       nudges: 0,
       daily: 0,
       watches: 0,
+      weekly: 0,
+      endingNotices: 0,
     };
     if (this.#running) return report;
     this.#running = true;
@@ -87,6 +97,7 @@ export class BookingSweeper implements OnApplicationBootstrap, OnApplicationShut
         if (await this.toPlayer(b, 'reminder')) report.reminders++;
       for (const b of await this.bookings.dueOwnerNudges())
         if (await this.nudgeOwner(b)) report.nudges++;
+      await this.standingSweep(report);
       report.daily = await this.dailySchedules();
       report.watches = await this.notifyWatchers();
       return report;
@@ -113,6 +124,22 @@ export class BookingSweeper implements OnApplicationBootstrap, OnApplicationShut
           });
     });
     return true;
+  }
+
+  /** TZ 4.4.2: seriya muddati/tugashi/oynasi, haftalik eslatma (SB-8), uzaytirish taklifi (SB-9) */
+  private async standingSweep(report: SweepReport): Promise<void> {
+    const s = await this.standing.sweep();
+    for (const series of s.expired) await this.standingBot.notifyExpired(series);
+    for (const t of s.terminated) await this.standingBot.notifyTerminated(t);
+    for (const c of s.conflicts) await this.standingBot.notifyWeekBusy(c.series, c.date);
+    for (const b of s.rejected) {
+      const c = await this.catalog.pitchContext(b.pitchId);
+      if (c) await this.standingBot.notifyTaken([b], c);
+    }
+    for (const r of await this.standing.dueWeeklyReminders())
+      if (await this.standingBot.sendWeeklyReminder(r.booking, r.oldPrice)) report.weekly++;
+    for (const series of await this.standing.dueEndingNotices())
+      if (await this.standingBot.sendEndingNotice(series)) report.endingNotices++;
   }
 
   /** TZ VC-5d: bo'shagan slot — navbatdagi obunachiga (tranzaksion, MK-1) */
@@ -204,7 +231,7 @@ export class BookingSweeper implements OnApplicationBootstrap, OnApplicationShut
         const p = b.playerId ? await this.identity.contactOf(b.playerId) : null;
         lines.push(
           ownerText.dailyLine({
-            icon: STATUS_ICON[b.status],
+            icon: `${STATUS_ICON[b.status]}${b.seriesId ? '🔁' : ''}`,
             time: c
               ? `${formatTime(b.range.start, c.timeZone)}–${formatTime(b.range.end, c.timeZone)}`
               : '',

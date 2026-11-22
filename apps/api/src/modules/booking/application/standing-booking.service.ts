@@ -118,6 +118,8 @@ export interface StandingSweepReport {
   ended: StandingBooking[];
   terminated: SeriesReleaseOutcome[];
   conflicts: { series: StandingBooking; date: LocalDate }[];
+  /** BK-3c: yangi haftaga to'g'ri kelgan so'rovlar (odatda bo'lmaydi — oyna ufqdan uzoqda) */
+  rejected: Booking[];
   created: number;
 }
 
@@ -140,7 +142,14 @@ export class StandingBookingService {
   /** SB-1a, SB-2, SB-12, EC-SB5 */
   async request(
     actor: BookingActor,
-    input: { pitchId: string; start: Date; hours: number; endsOn: LocalDate | null },
+    input: {
+      pitchId: string;
+      start: Date;
+      hours: number;
+      endsOn: LocalDate | null;
+      /** SB-2: muddat haftalarda (birinchi hafta ham kiradi) — `endsOn` o'rniga */
+      weeks?: number;
+    },
   ): Promise<Result<StandingRequestOutcome, StandingRequestError>> {
     if (!actor.phone) return err('PHONE_REQUIRED');
     const now = this.clock.now();
@@ -187,7 +196,11 @@ export class StandingBookingService {
       hour,
       hours: input.hours,
       startsOn: quote.businessDate,
-      endsOn: input.endsOn && input.endsOn >= quote.businessDate ? input.endsOn : null,
+      endsOn: input.weeks
+        ? addDays(quote.businessDate, 7 * (Math.max(1, input.weeks) - 1))
+        : input.endsOn && input.endsOn >= quote.businessDate
+          ? input.endsOn
+          : null,
       expiresAt: new Date(Math.min(now.getTime() + PENDING_TTL_MS, quote.range.start.getTime())),
       now,
     });
@@ -441,6 +454,17 @@ export class StandingBookingService {
     }
   }
 
+  /** SB-6: ogohlantirish matni uchun — shu haftani o'tkazsa hisoblagichlar qanday bo'ladi */
+  async skipPreview(actor: BookingActor, bookingId: string): Promise<SkipCheck | null> {
+    const booking = await this.bookings.findById(bookingId as BookingId);
+    if (!booking?.seriesId || booking.playerId !== actor.userId) return null;
+    const weeks = await this.bookings.listBySeries(booking.seriesId);
+    return checkSkip(
+      weeks.filter((b) => b.id !== booking.id).map(weekOutcome),
+      booking.businessDate,
+    );
+  }
+
   /** SB-9: tugash sanasini surish yoki muddatsiz qilish; yangi haftalar darhol ochiladi */
   async extend(
     actor: BookingActor,
@@ -448,7 +472,13 @@ export class StandingBookingService {
     endsOn: LocalDate | null,
   ): Promise<
     Result<
-      { series: StandingBooking; conflicts: LocalDate[]; context: PitchContext },
+      {
+        series: StandingBooking;
+        conflicts: LocalDate[];
+        /** BK-3c: yangi haftalar ufq ichida bo'lsa — rad etilgan so'rovlar */
+        rejected: Booking[];
+        context: PitchContext;
+      },
       'NOT_FOUND' | 'ALREADY_HANDLED' | 'INVALID'
     >
   > {
@@ -466,8 +496,8 @@ export class StandingBookingService {
         return err('INVALID');
       throw error;
     }
-    const conflicts = await this.materializeOne(series, context);
-    return ok({ series, conflicts, context });
+    const { conflicts, rejected } = await this.materializeOne(series, context);
+    return ok({ series, conflicts, rejected, context });
   }
 
   /** SB-11: Owner NO_SHOW belgilagach — seriyada chegaraga yetdimi */
@@ -493,6 +523,7 @@ export class StandingBookingService {
       ended: [],
       terminated: [],
       conflicts: [],
+      rejected: [],
       created: 0,
     };
     for (const s of await this.store.findDueForExpiry(now, limit)) {
@@ -531,8 +562,9 @@ export class StandingBookingService {
         }
       }
       const before = (await this.bookings.listBySeries(s.id)).length;
-      for (const date of await this.materializeOne(s, context))
-        report.conflicts.push({ series: s, date });
+      const m = await this.materializeOne(s, context);
+      for (const date of m.conflicts) report.conflicts.push({ series: s, date });
+      report.rejected.push(...m.rejected);
       report.created += (await this.bookings.listBySeries(s.id)).length - before;
     }
     return report;
@@ -644,8 +676,9 @@ export class StandingBookingService {
   private async materializeOne(
     series: StandingBooking,
     context: PitchContext,
-  ): Promise<LocalDate[]> {
-    if (series.status !== 'ACTIVE') return [];
+  ): Promise<{ conflicts: LocalDate[]; rejected: Booking[] }> {
+    const rejected: Booking[] = [];
+    if (series.status !== 'ACTIVE') return { conflicts: [], rejected };
     const until = this.windowEnd(context.timeZone);
     const existing = new Set(
       (await this.bookings.listBySeries(series.id)).map((b) => b.businessDate),
@@ -659,12 +692,14 @@ export class StandingBookingService {
       series.advance(date, this.clock.now());
       try {
         await this.bookings.commitSeries(series, plan.occurrences, plan.rejected);
+        rejected.push(...plan.rejected);
       } catch (error) {
         if (error instanceof SlotTakenError) {
           conflicts.push(date);
           continue;
         }
-        if (error instanceof ConcurrencyConflictError) return conflicts; // boshqa jarayon surmoqda
+        // boshqa jarayon surmoqda
+        if (error instanceof ConcurrencyConflictError) return { conflicts, rejected };
         throw error;
       }
     }
@@ -674,7 +709,7 @@ export class StandingBookingService {
     } catch (error) {
       if (!(error instanceof ConcurrencyConflictError)) throw error;
     }
-    return conflicts;
+    return { conflicts, rejected };
   }
 
   /** Sanalar bo'yicha hafta bandlovlari rejasi: bo'sh bo'lsa — bandlov, aks holda to'qnashuv */

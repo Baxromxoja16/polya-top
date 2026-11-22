@@ -41,6 +41,7 @@ const m = defineMessages(
     staffPanel: (venues: string) => `👥 Siz xodim bo'lgan stadionlar:\n${venues}`,
     btnPending: "🟡 Kutilayotgan so'rovlar",
     btnToday: '📅 Bugungi jadval',
+    btnStanding: '🔁 Doimiy bronlar',
   },
   {
     title: (venue, n, limit) =>
@@ -59,6 +60,7 @@ const m = defineMessages(
     staffPanel: (venues) => `👥 Стадионы, где вы сотрудник:\n${venues}`,
     btnPending: '🟡 Ожидающие заявки',
     btnToday: '📅 Расписание на сегодня',
+    btnStanding: '🔁 Постоянные брони',
   },
 );
 
@@ -175,7 +177,9 @@ export class StaffBotFeature implements BotFeature {
     const kb = new InlineKeyboard()
       .text(t.btnPending, 'bk:own:pending')
       .row()
-      .text(t.btnToday, 'bk:own:today');
+      .text(t.btnToday, 'bk:own:today')
+      .row()
+      .text(t.btnStanding, 'sb:own');
     await ctx.reply(t.staffPanel(venues.map((v) => `• ${v.name}`).join('\n') || '—'), {
       reply_markup: kb,
     });
