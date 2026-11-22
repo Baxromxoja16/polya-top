@@ -204,7 +204,11 @@ export const API_ROUTES: readonly ApiRoute[] = [
     tag: 'booking',
     auth: true,
     response: { status: 200, schema: bookingDtoSchema },
-    problems: { ...AUTH_PROBLEMS, 404: ['BOOKING_NOT_FOUND'], 409: ['BOOKING_ALREADY_HANDLED'] },
+    problems: {
+      ...AUTH_PROBLEMS,
+      404: ['BOOKING_NOT_FOUND'],
+      409: ['BOOKING_ALREADY_HANDLED', 'STANDING_SKIP_LIMIT'],
+    },
   },
 ];
 

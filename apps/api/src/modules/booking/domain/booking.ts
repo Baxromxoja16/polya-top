@@ -78,6 +78,10 @@ export interface BookingProps {
   confirmedBy: string | null;
   /** BK-5: o'yinga oz qolganda bekor qilindi — reputatsiyaga ta'sir qiladi */
   lateCancel: boolean;
+  /** TZ 4.4.2: doimiy bronning hafta bandlovi bo'lsa — seriya ID'si */
+  seriesId: string | null;
+  /** TZ SB-6: o'yinchi faqat shu haftani o'tkazib yubordi (seriya davom etadi) */
+  skip: boolean;
   history: BookingHistoryEntry[];
   createdAt: Date;
   updatedAt: Date;
@@ -176,6 +180,50 @@ export class Booking extends AggregateRoot<BookingId> {
     return booking;
   }
 
+  /**
+   * TZ SB-3: doimiy bronning bitta haftasi — darhol CONFIRMED (seriya bir marta tasdiqlangan).
+   * O'yinchi seriyasi `BOT` (eslatma, sharh, NO_SHOW ishlaydi), mehmon seriyasi — `MANUAL`.
+   */
+  static occurrence(params: {
+    id: BookingId;
+    code: string;
+    seriesId: string;
+    pitchId: string;
+    venueId: string;
+    ownerId: string;
+    playerId: string | null;
+    guest: Guest | null;
+    confirmedBy: string;
+    range: TimeRange;
+    businessDate: LocalDate;
+    price: Money;
+    now: Date;
+  }): Booking {
+    if (!params.playerId && !params.guest)
+      throw new InvalidBookingError('Occurrence needs a player or a guest');
+    if (params.range.start.getTime() <= params.now.getTime())
+      throw new InvalidBookingError('Booking must start in the future');
+    const booking = new Booking(
+      params.id,
+      {
+        ...base(params),
+        playerId: params.playerId,
+        guest: params.playerId ? null : params.guest,
+        source: params.playerId ? 'BOT' : 'MANUAL',
+        status: 'CONFIRMED',
+        expiresAt: null,
+        confirmedBy: params.confirmedBy,
+        seriesId: params.seriesId,
+        history: [
+          { at: params.now, from: null, to: 'CONFIRMED', by: params.confirmedBy, note: 'series' },
+        ],
+      },
+      0,
+    );
+    booking.emit(BookingEvents.Confirmed, params.now);
+    return booking;
+  }
+
   static reconstitute(id: BookingId, props: BookingProps, version: number): Booking {
     return new Booking(id, { ...props, history: [...props.history] }, version);
   }
@@ -227,6 +275,12 @@ export class Booking extends AggregateRoot<BookingId> {
   }
   get lateCancel(): boolean {
     return this.#p.lateCancel;
+  }
+  get seriesId(): string | null {
+    return this.#p.seriesId;
+  }
+  get skip(): boolean {
+    return this.#p.skip;
   }
   get history(): readonly BookingHistoryEntry[] {
     return this.#p.history;
@@ -290,14 +344,35 @@ export class Booking extends AggregateRoot<BookingId> {
     this.emit(BookingEvents.Expired, now);
   }
 
-  /** BK-5: o'yin boshlanguncha; CONFIRMED'da oz qolganda — "kech" */
-  cancelByPlayer(by: string, now: Date): void {
+  /**
+   * BK-5: o'yin boshlanguncha; CONFIRMED'da oz qolganda — "kech".
+   * SB-6: `skip` — doimiy bronning faqat shu haftasi (kech bo'lsa ham kech hisoblanadi).
+   */
+  cancelByPlayer(by: string, now: Date, options: { skip?: boolean } = {}): void {
     if (now >= this.#p.range.start) throw new BookingTransitionError('Game has already started');
+    if (options.skip && !this.#p.seriesId)
+      throw new BookingTransitionError('Only a standing booking week can be skipped');
     const wasConfirmed = this.#p.status === 'CONFIRMED';
-    this.move(['PENDING', 'CONFIRMED'], 'CANCELLED_BY_PLAYER', by, null, now);
+    this.move(
+      ['PENDING', 'CONFIRMED'],
+      'CANCELLED_BY_PLAYER',
+      by,
+      options.skip ? 'skip' : null,
+      now,
+    );
     this.#p.lateCancel =
       wasConfirmed && this.#p.range.start.getTime() - now.getTime() < FREE_CANCEL_HOURS * 3_600_000;
+    this.#p.skip = options.skip === true;
     this.emit(BookingEvents.Cancelled, now);
+  }
+
+  /** TZ SB-5: hafta narxi — o'sha paytdagi narx; o'yin boshlanguncha yangilanadi */
+  reprice(price: Money, now: Date): boolean {
+    if (this.#p.status !== 'CONFIRMED' || now >= this.#p.range.start) return false;
+    if (price.equals(this.#p.price)) return false;
+    this.#p.price = price;
+    this.#p.updatedAt = now;
+    return true;
   }
 
   /** BK-6: faqat sabab bilan */
@@ -408,6 +483,8 @@ function base(p: {
     rejectReason: null,
     note: null,
     lateCancel: false,
+    seriesId: null,
+    skip: false,
     createdAt: p.now,
     updatedAt: p.now,
   };

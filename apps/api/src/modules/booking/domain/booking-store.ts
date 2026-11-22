@@ -2,6 +2,7 @@ import { DomainError, type TimeRange } from '@polya/shared-kernel';
 import type { Block, BlockId } from './block.js';
 import type { Booking, BookingId, BookingStatus } from './booking.js';
 import type { Reputation } from './reputation.js';
+import type { StandingBooking } from './standing-booking.js';
 
 /** Slot allaqachon band (boshqa tasdiqlangan bandlov yoki blok) — slot-lock unique index (ADR-0002). */
 export class SlotTakenError extends DomainError {
@@ -27,6 +28,13 @@ export class TooManyPendingError extends DomainError {
 export interface PlayerRequestGuard {
   maxPending: number;
 }
+
+/** Xabarnoma uchun atomik belgilar (TZ 4.6, SB-8) */
+export type NotificationFlag =
+  | 'remindedAt'
+  | 'ownerNudgedAt'
+  | 'reviewInvitedAt'
+  | 'weeklyRemindedAt';
 
 export interface PitchOccupancyView {
   booked: Set<number>;
@@ -66,13 +74,15 @@ export abstract class BookingStore {
    * flag qo'yiladi; faqat shu chaqiruv qo'ygan yozuvlar qaytariladi. Ko'p nusxada ham bir marta yuboriladi.
    */
   abstract claimForNotification(
-    flag: 'remindedAt' | 'ownerNudgedAt' | 'reviewInvitedAt',
+    flag: NotificationFlag,
     filter: {
       status: BookingStatus;
       startBetween?: [Date, Date];
       expiresBetween?: [Date, Date];
       endBetween?: [Date, Date];
       source?: 'BOT';
+      /** SB-8: faqat doimiy bron haftalari */
+      series?: boolean;
     },
     now: Date,
     limit: number,
@@ -96,6 +106,23 @@ export abstract class BookingStore {
   abstract commitOccupy(booking: Booking, rejected: readonly Booking[]): Promise<void>;
   /** Tasdiqlangan bandlovni bekor qilish: holat + slot-lock'larni o'chirish — atomik. */
   abstract commitRelease(booking: Booking): Promise<void>;
+
+  /** TZ 4.4.2: seriyaning barcha hafta bandlovlari (sana bo'yicha) */
+  abstract listBySeries(seriesId: string): Promise<Booking[]>;
+  /**
+   * SB-3, SB-4: seriya + yangi hafta bandlovlari + ularning slot-lock'lari + rad etilgan so'rovlar — atomik.
+   * @throws SlotTakenError — biror hafta band bo'lib qolgan (hech narsa yozilmaydi)
+   */
+  abstract commitSeries(
+    series: StandingBooking,
+    occurrences: readonly Booking[],
+    rejected: readonly Booking[],
+  ): Promise<void>;
+  /** SB-6, SB-10, SB-11: seriya holati + bekor qilingan haftalar + ularning lock'larini o'chirish — atomik. */
+  abstract commitSeriesRelease(
+    series: StandingBooking,
+    released: readonly Booking[],
+  ): Promise<void>;
 
   abstract findBlock(id: BlockId): Promise<Block | null>;
   abstract listActiveBlocks(pitchIds: readonly string[], from: Date, to: Date): Promise<Block[]>;

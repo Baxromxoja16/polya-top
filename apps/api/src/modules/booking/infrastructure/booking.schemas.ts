@@ -39,6 +39,9 @@ export interface BookingDocument {
    * Unique partial index ikki marta bosishdan ikkinchi so'rov yaratilishiga yo'l qo'ymaydi.
    */
   activeKey: string | null;
+  /** TZ 4.4.2 */
+  seriesId?: Types.ObjectId | null;
+  skip?: boolean;
   version: number;
 }
 
@@ -66,6 +69,8 @@ export const BookingSchema = new Schema<BookingDocument>(
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
     activeKey: { type: String, default: null },
+    seriesId: { type: Schema.Types.ObjectId, default: null },
+    skip: { type: Boolean, default: false },
     version: { type: Number, required: true },
   },
   { collection: 'bookings', versionKey: false },
@@ -84,6 +89,15 @@ BookingSchema.index({ playerId: 1, start: -1 }, { name: 'player_start' });
 BookingSchema.index({ venueId: 1, start: 1 }, { name: 'venue_start' });
 BookingSchema.index({ status: 1, expiresAt: 1 }, { name: 'status_expires' });
 BookingSchema.index({ status: 1, end: 1 }, { name: 'status_end' });
+/** SB-3, EC-SB8: bitta seriya + biznes kuni = bitta hafta bandlovi (job takror ishlasa ham) */
+BookingSchema.index(
+  { seriesId: 1, businessDate: 1 },
+  {
+    unique: true,
+    name: 'uniq_series_week',
+    partialFilterExpression: { seriesId: { $type: 'objectId' } },
+  },
+);
 
 /** TZ 7.5 / ADR-0002: double booking'ga qarshi kafolat — `{ pitchId, slotStart }` unique */
 export interface SlotLockDocument {

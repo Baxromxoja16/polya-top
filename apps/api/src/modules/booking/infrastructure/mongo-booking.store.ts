@@ -9,12 +9,14 @@ import { Booking, type BookingId, type BookingStatus } from '../domain/booking.j
 import {
   BookingStore,
   DuplicateActiveRequestError,
+  type NotificationFlag,
   type PitchOccupancyView,
   PlayerOverlapError,
   type PlayerRequestGuard,
   SlotTakenError,
   TooManyPendingError,
 } from '../domain/booking-store.js';
+import type { StandingBooking } from '../domain/standing-booking.js';
 import {
   BLOCK_MODEL,
   type BlockDocument,
@@ -23,6 +25,8 @@ import {
   SLOT_LOCK_MODEL,
   type SlotLockDocument,
 } from './booking.schemas.js';
+import { toStandingDoc } from './mongo-standing.store.js';
+import { STANDING_MODEL, type StandingDocument } from './standing.schemas.js';
 
 const oid = (id: string) => new Types.ObjectId(id);
 const validIds = (ids: readonly string[]) =>
@@ -40,6 +44,7 @@ export class MongoBookingStore extends BookingStore implements OnModuleInit {
     @InjectModel(BOOKING_MODEL) private readonly bookings: Model<BookingDocument>,
     @InjectModel(SLOT_LOCK_MODEL) private readonly locks: Model<SlotLockDocument>,
     @InjectModel(BLOCK_MODEL) private readonly blocks: Model<BlockDocument>,
+    @InjectModel(STANDING_MODEL) private readonly standing: Model<StandingDocument>,
   ) {
     super();
   }
@@ -166,19 +171,21 @@ export class MongoBookingStore extends BookingStore implements OnModuleInit {
   }
 
   async claimForNotification(
-    flag: 'remindedAt' | 'ownerNudgedAt' | 'reviewInvitedAt',
+    flag: NotificationFlag,
     f: {
       status: BookingStatus;
       startBetween?: [Date, Date];
       expiresBetween?: [Date, Date];
       endBetween?: [Date, Date];
       source?: 'BOT';
+      series?: boolean;
     },
     now: Date,
     limit: number,
   ): Promise<Booking[]> {
     const filter: QueryFilter<BookingDocument> = { status: f.status, [flag]: null };
     if (f.source) filter.source = f.source;
+    if (f.series) filter.seriesId = { $type: 'objectId' };
     if (f.startBetween) filter.start = { $gt: f.startBetween[0], $lte: f.startBetween[1] };
     if (f.endBetween) filter.end = { $gt: f.endBetween[0], $lte: f.endBetween[1] };
     if (f.expiresBetween)
@@ -312,6 +319,40 @@ export class MongoBookingStore extends BookingStore implements OnModuleInit {
       await this.locks.collection.deleteMany({ ownerRefId: oid(booking.id) }, { session });
     });
     booking.markPersisted();
+  }
+
+  async listBySeries(seriesId: string): Promise<Booking[]> {
+    if (!Types.ObjectId.isValid(seriesId)) return [];
+    return this.many({ seriesId: oid(seriesId) }, { start: 1 }, 2_000);
+  }
+
+  async commitSeries(
+    series: StandingBooking,
+    occurrences: readonly Booking[],
+    rejected: readonly Booking[],
+  ): Promise<void> {
+    await this.transaction(async (session) => {
+      await saveVersioned(this.standing, toStandingDoc(series), series.version, session);
+      for (const b of occurrences) {
+        await saveVersioned(this.bookings, toDoc(b), b.version, session);
+        await this.lock(b.pitchId, b.range, 'BOOKING', b.id, session);
+      }
+      for (const r of rejected) await saveVersioned(this.bookings, toDoc(r), r.version, session);
+    });
+    series.markPersisted();
+    for (const b of [...occurrences, ...rejected]) b.markPersisted();
+  }
+
+  async commitSeriesRelease(series: StandingBooking, released: readonly Booking[]): Promise<void> {
+    await this.transaction(async (session) => {
+      await saveVersioned(this.standing, toStandingDoc(series), series.version, session);
+      for (const b of released) {
+        await saveVersioned(this.bookings, toDoc(b), b.version, session);
+        await this.locks.collection.deleteMany({ ownerRefId: oid(b.id) }, { session });
+      }
+    });
+    series.markPersisted();
+    for (const b of released) b.markPersisted();
   }
 
   async findBlock(id: BlockId): Promise<Block | null> {
@@ -456,6 +497,8 @@ function toDoc(b: Booking): BookingDocument {
     updatedAt: b.updatedAt,
     activeKey:
       b.isActive && b.playerId ? `${b.playerId}:${b.pitchId}:${b.range.start.getTime()}` : null,
+    seriesId: b.seriesId ? oid(b.seriesId) : null,
+    skip: b.skip,
     version: b.version + 1,
   };
 }
@@ -483,6 +526,8 @@ function toBooking(d: BookingDocument | null): Booking | null {
       expiresAt: d.expiresAt,
       confirmedBy: d.confirmedBy,
       lateCancel: d.lateCancel,
+      seriesId: d.seriesId?.toHexString() ?? null,
+      skip: d.skip ?? false,
       history: d.history,
       createdAt: d.createdAt,
       updatedAt: d.updatedAt,

@@ -25,6 +25,7 @@ import {
   TooManyPendingError,
 } from '../domain/booking-store.js';
 import { isRestricted, REPUTATION_WINDOW_DAYS, type Reputation } from '../domain/reputation.js';
+import { StandingBookingStore } from '../domain/standing-booking-store.js';
 
 export interface BookingActor {
   userId: string;
@@ -82,6 +83,7 @@ export class BookingService {
     private readonly availability: AvailabilityService,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
+    private readonly standing: StandingBookingStore,
   ) {}
 
   /** TZ BK-1…BK-3, BK-11, BK-3e, EC-B2, EC-B6 */
@@ -212,9 +214,11 @@ export class BookingService {
   async cancelByPlayer(
     actor: BookingActor,
     bookingId: string,
-  ): Promise<Result<Booking, 'NOT_FOUND' | 'ALREADY_HANDLED'>> {
+  ): Promise<Result<Booking, 'NOT_FOUND' | 'ALREADY_HANDLED' | 'SERIES_WEEK'>> {
     const booking = await this.store.findById(bookingId as BookingId);
     if (!booking || booking.playerId !== actor.userId) return err('NOT_FOUND');
+    // TZ SB-6: doimiy bron haftasi faqat skip qoidalari bilan (StandingBookingService.skipWeek)
+    if (booking.seriesId && booking.isActive) return err('SERIES_WEEK');
     const wasConfirmed = booking.occupiesSlots;
     try {
       booking.cancelByPlayer(actor.userId, this.clock.now());
@@ -239,7 +243,14 @@ export class BookingService {
       statuses: ['PENDING', 'CONFIRMED'],
       limit: 200,
     });
-    return this.cancelAll(active, 'PLAYER_BLOCKED', note);
+    const cancelled = await this.cancelAll(active, 'PLAYER_BLOCKED', note);
+    // TZ SB-11: haftalari yuqorida bekor qilindi — seriyalarning o'zi ham to'xtaydi
+    for (const s of await this.standing.listByPlayer(playerId, ['PENDING', 'ACTIVE'])) {
+      if (s.status === 'PENDING') s.reject(null, note, now);
+      else s.terminate('PLAYER_SUSPENDED', now);
+      await this.standing.save(s).catch(() => undefined);
+    }
+    return cancelled;
   }
 
   async cancelForBlockedVenue(venueId: string, note: string): Promise<Booking[]> {
@@ -249,7 +260,13 @@ export class BookingService {
       to: new Date(now.getTime() + 400 * 86_400_000),
       statuses: ['PENDING', 'CONFIRMED'],
     });
-    return this.cancelAll(active, 'VENUE_BLOCKED', note);
+    const cancelled = await this.cancelAll(active, 'VENUE_BLOCKED', note);
+    for (const s of await this.standing.listByVenues([venueId], ['PENDING', 'ACTIVE'])) {
+      if (s.status === 'PENDING') s.reject(null, note, now);
+      else s.cancelByOwner(null, note, now);
+      await this.standing.save(s).catch(() => undefined);
+    }
+    return cancelled;
   }
 
   private async cancelAll(

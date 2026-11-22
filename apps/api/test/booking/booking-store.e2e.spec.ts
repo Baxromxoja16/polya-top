@@ -19,6 +19,10 @@ import {
   SlotLockSchema,
 } from '../../src/modules/booking/infrastructure/booking.schemas.js';
 import { MongoBookingStore } from '../../src/modules/booking/infrastructure/mongo-booking.store.js';
+import {
+  STANDING_MODEL,
+  StandingSchema,
+} from '../../src/modules/booking/infrastructure/standing.schemas.js';
 import { MONGO_IMAGE } from '../support/test-app.js';
 
 const ids = new ObjectIdGenerator();
@@ -60,6 +64,7 @@ describe('MongoBookingStore (e2e): ADR-0002 double booking guarantee', () => {
       connection.model<BookingDocument>(BOOKING_MODEL, BookingSchema) as never,
       connection.model(SLOT_LOCK_MODEL, SlotLockSchema) as never,
       connection.model(BLOCK_MODEL, BlockSchema) as never,
+      connection.model(STANDING_MODEL, StandingSchema) as never,
     );
     await store.onModuleInit();
   });

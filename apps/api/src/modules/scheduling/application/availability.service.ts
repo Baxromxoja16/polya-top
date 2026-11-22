@@ -162,6 +162,28 @@ export class AvailabilityService {
   }
 
   /**
+   * TZ SB-5: band slot uchun ham joriy narx (bandlik va chegirmalarsiz) — doimiy bron haftasi
+   * o'sha paytdagi narx bilan hisoblanadi. Ish vaqtidan tashqarida bo'lsa — null.
+   */
+  async currentPrice(params: {
+    pitchId: string;
+    start: Date;
+    hours: number;
+    timeZone: string;
+  }): Promise<Money | null> {
+    const [schedule, plan] = await Promise.all([
+      this.schedules.findByPitch(params.pitchId),
+      this.pricing.findByPitch(params.pitchId),
+    ]);
+    if (!schedule || !plan) return null;
+    const located = locate(schedule, params.start, params.timeZone);
+    if (!located) return null;
+    const wanted = located.slots.slice(located.index, located.index + params.hours);
+    if (wanted.length < params.hours) return null;
+    return wanted.reduce((sum, s) => sum.add(plan.priceAt(s.businessDate, s.hour)), Money.zero());
+  }
+
+  /**
    * TZ EC-S2, EC-S3: jadval/istisno o'zgargach yangi ish vaqtidan tashqarida qolgan band slotlar
    * (tasdiqlangan bandlov yoki blok). Bandlovlarga tegilmaydi — faqat Owner'ga ko'rsatiladi.
    */

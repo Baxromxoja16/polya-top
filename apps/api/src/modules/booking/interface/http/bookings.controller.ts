@@ -43,6 +43,7 @@ import {
   BookingService,
   type RequestError,
 } from '../../application/booking.service.js';
+import { StandingBookingService } from '../../application/standing-booking.service.js';
 import type { Booking } from '../../domain/booking.js';
 import { BookingFlowBotFeature } from '../telegram/booking-flow.bot.js';
 import { MyBookingsBotFeature } from '../telegram/my-bookings.bot.js';
@@ -81,6 +82,7 @@ export class BookingsController {
     private readonly idempotency: IdempotencyStore,
     private readonly flow: BookingFlowBotFeature,
     private readonly myBookings: MyBookingsBotFeature,
+    private readonly standing: StandingBookingService,
   ) {}
 
   /** BK-1: so'rov. Bir xil `Idempotency-Key` bilan qayta yuborish yangi bandlov yaratmaydi. */
@@ -161,6 +163,21 @@ export class BookingsController {
     const actor = await this.actor(auth);
     const { context } = await this.own(auth.userId, id);
     const result = await this.bookings.cancelByPlayer(actor, id);
+    if (!result.ok && result.error === 'SERIES_WEEK') {
+      // TZ SB-6, SB-8: doimiy bron haftasini bekor qilish — skip; Owner'ga alohida xabar yo'q
+      const skipped = await this.standing.skipWeek(actor, id);
+      if (skipped.ok) return toDto(skipped.value.booking, context);
+      if (skipped.error === 'WOULD_END_SERIES')
+        throw new ConflictException({
+          code: 'STANDING_SKIP_LIMIT',
+          message: 'Skipping this week ends the standing booking; cancel it from the bot',
+        });
+      if (skipped.error === 'NOT_FOUND') throw notFound();
+      throw new ConflictException({
+        code: 'BOOKING_ALREADY_HANDLED',
+        message: 'Booking can no longer be cancelled',
+      });
+    }
     if (!result.ok) {
       if (result.error === 'NOT_FOUND') throw notFound();
       throw new ConflictException({
