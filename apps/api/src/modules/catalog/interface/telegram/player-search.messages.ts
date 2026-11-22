@@ -3,11 +3,13 @@ import { defineMessages } from '../../../../platform/telegram/i18n.js';
 export const searchMessages = defineMessages(
   {
     askLocation:
-      "📍 Lokatsiyangizni yuboring — eng yaqin stadionlarni ko'rsataman.\n\nYoki hudud bo'yicha qidiring 👇",
+      "📍 Lokatsiyangizni yuboring — eng yaqin stadionlarni ko'rsataman.\n\nYoki shahar bo'yicha qidiring 👇",
     btnSendLocation: '📍 Lokatsiyani yuborish',
-    btnByDistrict: "🏘 Hudud bo'yicha",
+    btnByCity: "🏙 Shahar bo'yicha",
+    chooseSearchCity: 'Shaharni tanlang:',
+    btnWholeCity: (city: string) => `🏙 Butun ${city}`,
+    titleCity: (name: string) => `${name} shahridagi stadionlar`,
     chooseDistrict: 'Hududni tanlang:',
-    noDistricts: "Hududlar hali qo'shilmagan. Lokatsiya yuboring yoki nom/orientir yozing.",
     chooseCity: 'Avval shahringizni tanlang: ⚙️ Sozlamalar → 🏙 Shahar.',
     noCities: "Hozircha bot ishlaydigan shaharlar qo'shilmagan.",
     results: (title: string) => `🔎 ${title}`,
@@ -42,11 +44,13 @@ export const searchMessages = defineMessages(
     favoriteRemoved: 'Sevimlilardan olindi',
   },
   {
-    askLocation: '📍 Отправьте локацию — покажу ближайшие стадионы.\n\nИли ищите по району 👇',
+    askLocation: '📍 Отправьте локацию — покажу ближайшие стадионы.\n\nИли ищите по городу 👇',
     btnSendLocation: '📍 Отправить локацию',
-    btnByDistrict: '🏘 По району',
+    btnByCity: '🏙 По городу',
+    chooseSearchCity: 'Выберите город:',
+    btnWholeCity: (city) => `🏙 Весь ${city}`,
+    titleCity: (name) => `Стадионы в городе ${name}`,
     chooseDistrict: 'Выберите район:',
-    noDistricts: 'Районы ещё не добавлены. Отправьте локацию или напишите название/ориентир.',
     chooseCity: 'Сначала выберите город: ⚙️ Настройки → 🏙 Город.',
     noCities: 'Пока не добавлено ни одного города.',
     results: (title) => `🔎 ${title}`,

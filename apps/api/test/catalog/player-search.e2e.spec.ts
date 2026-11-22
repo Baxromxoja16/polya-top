@@ -14,6 +14,7 @@ import {
   type ApiCall,
   buttons,
   createTestBot,
+  keyboardLabels,
   TelegramUserSim,
   texts,
 } from '../support/telegram-sim.js';
@@ -123,11 +124,30 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
     expect(list).not.toContain('Hidden Pending');
   });
 
-  it('VC-4 (b): district search', async () => {
-    const pick = await player.send("🏘 Hudud bo'yicha");
-    const district = buttons(pick).find((b) => b?.startsWith('cat:sd:')) as string;
-    const out = await player.press(district);
-    expect(texts(out)[0]).toContain('Markaz hududidagi stadionlar');
+  it('VC-4 (b): search by city — the only city goes straight to its districts', async () => {
+    const asked = await player.send('📍 Yaqin atrofdagi stadionlar');
+    expect(keyboardLabels(asked)).toContain("🏙 Shahar bo'yicha");
+    const pick = await player.send("🏙 Shahar bo'yicha");
+    expect(buttons(pick)).toContain(`cat:sca:${city.id}`);
+    const district = buttons(pick).find((b) => b?.startsWith('cat:scd:')) as string;
+    expect(texts(await player.press(district))[0]).toContain('Markaz hududidagi stadionlar');
+    const whole = await player.press(`cat:sca:${city.id}`);
+    expect(texts(whole)[0]).toContain('Olmaliq shahridagi stadionlar');
+  });
+
+  it('VC-4 (b): with several cities the player picks one; a city without districts shows results at once', async () => {
+    const other = await app
+      .get(GeographyAdminService)
+      .createCity({ name: localizedText({ uz: 'Ohangaron', ru: 'Ахангаран' }) });
+    const pick = await player.send("🏙 Shahar bo'yicha");
+    expect(texts(pick)).toContain('Shaharni tanlang:');
+    expect(buttons(pick)).toEqual(
+      expect.arrayContaining([`cat:scity:${city.id}`, `cat:scity:${other.id}`]),
+    );
+    const out = await player.press(`cat:scity:${other.id}`);
+    // Ohangaronda hali stadion yo'q
+    expect(texts(out)[0]).toContain("Bu shaharda hozircha stadion yo'q");
+    await app.get(GeographyAdminService).setCityActive(other.id as CityView['id'], false);
   });
 
   it('VC-7: card shows landmark, phone, pitch hours and price, with a location button', async () => {

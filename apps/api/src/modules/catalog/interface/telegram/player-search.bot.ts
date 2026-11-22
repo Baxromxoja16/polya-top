@@ -26,6 +26,8 @@ const AWAIT_NEARBY = 'catalog.nearby';
 const PAGE = 5;
 
 interface SearchState {
+  /** Shahar bo'yicha qidiruvda tanlangan shahar (aks holda — foydalanuvchi shahri, CT-5) */
+  cityId?: string;
   query?: string;
   lat?: number;
   lng?: number;
@@ -53,7 +55,7 @@ export class PlayerSearchBotFeature implements BotFeature {
         reply_markup: new Keyboard()
           .requestLocation(m.btnSendLocation)
           .row()
-          .text(m.btnByDistrict)
+          .text(m.btnByCity)
           .row()
           .text(coreMessages[ctx.lang].cancel)
           .resized()
@@ -61,9 +63,26 @@ export class PlayerSearchBotFeature implements BotFeature {
       });
     });
 
-    bot.hears([searchMessages.uz.btnByDistrict, searchMessages.ru.btnByDistrict], (ctx) =>
-      this.showDistricts(ctx),
+    bot.hears([searchMessages.uz.btnByCity, searchMessages.ru.btnByCity], (ctx) =>
+      this.showCities(ctx),
     );
+    // Shahar tanlandi: hududlari bo'lsa — hudud tanlovi, aks holda butun shahar
+    bot.callbackQuery(/^cat:scity:([0-9a-f]{24})$/, async (ctx) => {
+      await ctx.answerCallbackQuery();
+      await this.chooseInCity(ctx, ctx.match[1] as string);
+    });
+    bot.callbackQuery(/^cat:sca:([0-9a-f]{24})$/, async (ctx) => {
+      await ctx.answerCallbackQuery();
+      await this.run(ctx, { cityId: ctx.match[1] as string }, 0);
+    });
+    bot.callbackQuery(/^cat:scd:([0-9a-f]{24}):([0-9a-f]{24})$/, async (ctx) => {
+      await ctx.answerCallbackQuery();
+      await this.run(
+        ctx,
+        { cityId: ctx.match[1] as string, districtId: ctx.match[2] as string },
+        0,
+      );
+    });
 
     bot.on('message:location', async (ctx) => {
       ctx.session.awaiting = undefined;
@@ -168,23 +187,34 @@ export class PlayerSearchBotFeature implements BotFeature {
     return true;
   }
 
-  private async showDistricts(ctx: BotContext): Promise<void> {
+  /** Yaqin atrofdagi → shahar bo'yicha: Admin qo'shgan faol shaharlar (Q9) */
+  private async showCities(ctx: BotContext): Promise<void> {
     const m = searchMessages[ctx.lang];
-    const cityId = await this.cityOf(ctx);
-    if (!cityId) return;
     ctx.session.awaiting = undefined;
-    const city = await this.geography.getCity(cityId as CityId);
-    const districts = city?.districts.filter((d) => d.isActive) ?? [];
-    if (districts.length === 0) return void (await sendMainMenu(ctx, m.noDistricts));
+    const cities = await this.geography.listCities({ activeOnly: true });
+    if (cities.length === 0) return void (await sendMainMenu(ctx, m.noCities));
+    await sendMainMenu(ctx, '🏙');
+    if (cities.length === 1) return this.chooseInCity(ctx, cities[0]?.id as string);
     const kb = new InlineKeyboard();
-    for (const d of districts) kb.text(d.name[ctx.lang], `cat:sd:${d.id}`).row();
-    await sendMainMenu(ctx, '🏘');
+    for (const c of cities) kb.text(c.name[ctx.lang], `cat:scity:${c.id}`).row();
+    await ctx.reply(m.chooseSearchCity, { reply_markup: kb });
+  }
+
+  /** Hududlar qo'shilgan bo'lsa — "butun shahar" yoki hudud; aks holda darhol shahar natijalari */
+  private async chooseInCity(ctx: BotContext, cityId: string): Promise<void> {
+    const m = searchMessages[ctx.lang];
+    const city = await this.geography.getCity(cityId as CityId);
+    if (!city?.isActive) return void (await ctx.reply(m.noCities));
+    const districts = city.districts.filter((d) => d.isActive);
+    if (districts.length === 0) return this.run(ctx, { cityId }, 0);
+    const kb = new InlineKeyboard().text(m.btnWholeCity(city.name[ctx.lang]), `cat:sca:${cityId}`);
+    for (const d of districts) kb.row().text(d.name[ctx.lang], `cat:scd:${cityId}:${d.id}`);
     await ctx.reply(m.chooseDistrict, { reply_markup: kb });
   }
 
   private async run(ctx: BotContext, state: SearchState, offset: number): Promise<void> {
     const m = searchMessages[ctx.lang];
-    const cityId = await this.cityOf(ctx);
+    const cityId = state.cityId ?? (await this.cityOf(ctx));
     if (!cityId) return;
     this.saveState(ctx, state);
 
@@ -212,7 +242,8 @@ export class PlayerSearchBotFeature implements BotFeature {
       return;
     }
 
-    const city = state.districtId ? await this.geography.getCity(cityId as CityId) : null;
+    const city =
+      state.districtId || state.cityId ? await this.geography.getCity(cityId as CityId) : null;
     const title =
       state.landmarkId || out.usedLandmark
         ? m.titleLandmark(out.usedLandmark?.name[ctx.lang] ?? '')
@@ -224,7 +255,9 @@ export class PlayerSearchBotFeature implements BotFeature {
               ? m.titleDistrict(
                   city?.districts.find((d) => d.id === state.districtId)?.name[ctx.lang] ?? '',
                 )
-              : m.titleAll;
+              : state.cityId
+                ? m.titleCity(city?.name[ctx.lang] ?? '')
+                : m.titleAll;
 
     await this.replyList(ctx, m.results(title), out.hits, offset, out.hits.length === PAGE);
   }
