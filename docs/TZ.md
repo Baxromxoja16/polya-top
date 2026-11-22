@@ -49,6 +49,9 @@ Kodda, bazada va hujjatda bir xil atamalar ishlatiladi.
 | Obuna / Premium           | `Subscription`              | Stadionning tarifi (FREE / PREMIUM) va amal qilish muddati                                                                      |
 | Huquq tekshiruvi          | `FeatureGate`               | "Bu stadionda shu premium funksiya yoqilganmi?" degan tekshiruv                                                                 |
 | Bo'shashini kutish        | `SlotWatch`                 | Band vaqtga obuna: bo'shasa xabar yuboriladi                                                                                    |
+| Doimiy bron               | `StandingBooking`           | Bitta maydon, haftaning bitta kuni va bitta vaqti uchun har hafta takrorlanadigan bandlov (4.4.2). **Tarif obunasi (`Subscription`) bilan adashtirilmaydi** |
+| Hafta bandlovi            | `Booking` + `seriesId`      | Doimiy bronning aniq bir sanadagi nusxasi. Oddiy `CONFIRMED` bandlov kabi slotni egallaydi                                      |
+| O'tkazib yuborish         | `Skip`                      | Doimiy bronning faqat bitta haftasini bekor qilish. Seriya davom etadi                                                          |
 | Stadion / Kompleks        | `Venue`                     | Manzili, egasi va ish vaqti bor jismoniy joy. Unda bir nechta maydon bo'lishi mumkin                                            |
 | Maydon (polya)            | `Pitch`                     | Bandlanadigan aniq maydon (masalan, "1-maydon, 40x20, sun'iy maysa")                                                            |
 | Ish jadvali               | `Schedule`                  | Maydonning haftalik ish vaqti va istisnolari (bayram, ta'mir)                                                                   |
@@ -171,7 +174,7 @@ Kodda, bazada va hujjatda bir xil atamalar ishlatiladi.
 | BK-7  | Owner **qo'lda bandlov** kiritadi (to'g'ridan-to'g'ri qo'ng'iroq qilgan mijoz uchun): ism + telefon (ixtiyoriy). Bunday bandlov darhol `CONFIRMED` bo'ladi. U ham xuddi tasdiqlash kabi ishlaydi: slotni egallaydi va kesishadigan `PENDING` so'rovlarni `SLOT_TAKEN` bilan rad etadi. Saqlashdan oldin Owner'ga "Bu vaqtga N ta kutilayotgan so'rov bor, ular rad etiladi" ogohlantirishi ko'rsatiladi                                                         |
 | BK-8  | Owner **vaqtni bloklaydi** (ta'mir, o'z ehtiyoji). Bu bandlov emas, lekin slotni egallaydi. Kesishadigan `PENDING` so'rovlar bilan xuddi BK-7 dagidek ishlanadi                                                                                                                                                                                                                                                                                                 |
 | BK-9  | O'yin tugagach, bandlov avtomatik `COMPLETED` bo'ladi. Owner 24 soat ichida `NO_SHOW` deb belgilashi mumkin                                                                                                                                                                                                                                                                                                                                                     |
-| BK-10 | **Takroriy bandlov** (har seshanba 20:00, N hafta) — har bir sana alohida `Booking`, bitta `seriesId` bilan bog'lanadi [v2]                                                                                                                                                                                                                                                                                                                                     |
+| BK-10 | **Doimiy bron** (har seshanba 20:00, muddatsiz yoki tugash sanasigacha) — har bir sana alohida `Booking`, bitta `seriesId` bilan bog'lanadi. Barcha uchun tekin. Batafsil: **4.4.2** [MVP] |
 | BK-11 | Bitta Player uchun bir vaqtda faol `PENDING` bandlovlar soni cheklangan (standart 3) — spam va "hamma slotni egallab qo'yish"ning oldini olish uchun                                                                                                                                                                                                                                                                                                            |
 | BK-12 | Player "Mening bandlovlarim": kelgusi / o'tgan, har biri uchun holat va amallar                                                                                                                                                                                                                                                                                                                                                                                 |
 | BK-13 | Owner "Bugungi jadval": barcha maydonlar bo'yicha bugungi bandlovlar va bloklar ko'rinishi                                                                                                                                                                                                                                                                                                                                                                      |
@@ -201,6 +204,43 @@ Kodda, bazada va hujjatda bir xil atamalar ishlatiladi.
 - Foydalanuvchiga slot uch xil ko'rinishda ko'rsatiladi: 🟢 **Bo'sh**, 🟡 **So'rov bor (N)**: bandlash mumkin, lekin navbatga turasiz, 🔴 **Band**.
 - Har bir o'tish **domain event** chiqaradi (`BookingCreated`, `BookingConfirmed`, `BookingRejected`, `BookingExpired`, `BookingCancelled`, `BookingCompleted`, `BookingMarkedNoShow`).
 - Ruxsat etilmagan o'tish (masalan, `REJECTED → CONFIRMED`) domain xatosini qaytaradi.
+
+#### 4.4.2 Doimiy bron (`StandingBooking`) [MVP, tekin] (Q19)
+
+O'yinchilar (ko'pincha jamoa sardori) bir vaqtda har hafta o'ynaydi. Doimiy bron shu odatni platformaga olib keladi: o'yinchi har hafta qayta so'rov yubormaydi, Owner esa barqaror mijozga ega bo'ladi. **Funksiya PREMIUM emas**: u o'yinchining asosiy ehtiyoji, uni pullik qilish o'yinchilarni platformadan ketkazadi.
+
+| ID    | Talab |
+| ----- | ----- |
+| SB-1  | **Kim ochadi:** (a) Player slotni tanlab "🔁 Har hafta"ni yoqadi va so'rov yuboradi, Owner/Staff **bir marta** tasdiqlaydi (BK-2). Kontakt almashinuvi BK-3 dagidek. (b) Owner ro'yxatdan o'tgan o'yinchi uchun ochadi (telefon bo'yicha): seriya darhol `ACTIVE` bo'ladi, o'yinchiga xabar boradi va u `❌ Men rozi emasman` tugmasi bilan rad eta oladi (reputatsiyaga ta'sir qilmaydi). (c) Owner botda yo'q mijoz uchun ochadi (BK-7: ism + telefon). Bunday seriyani faqat Owner boshqaradi |
+| SB-2  | **Parametrlar:** maydon, hafta kuni, boshlanish vaqti, davomiylik (BK va EC-B16 cheklovlari), birinchi sana, **ixtiyoriy tugash sanasi** (Player qo'yadi, keyin o'zgartira oladi). MVP'da faqat har hafta, bitta kun. Yarim tundan o'tadigan vaqtda hafta kuni boshlanish `businessDate`si bo'yicha olinadi |
+| SB-3  | **Hafta bandlovlarini oldindan ochish:** seriyaning sanalari `horizonDays + 7` kun oldinga alohida `CONFIRMED` bandlov (`source=STANDING`) va `slot_lock` sifatida yaratiladi. Har kuni ishlaydigan job oynani oldinga suradi. Oyna bandlash ufqidan uzun bo'lgani uchun bir martalik bandlovchi seriyaga tegishli sanani hech qachon bo'sh deb ko'rmaydi; job bir necha kun ishlamasa ham kafolat saqlanadi |
+| SB-4  | **Tasdiqlash** bitta tranzaksiyada bajariladi: seriya `ACTIVE` bo'ladi, oynadagi barcha sanalar uchun bandlov va lock'lar yoziladi, kesishadigan `PENDING`lar `SLOT_TAKEN` bo'ladi (BK-3c). Oynadagi biror sana band bo'lsa (blok, qo'lda bandlov, yopiq kun), Owner'ga ro'yxat ko'rsatiladi va u seriyani **shu sanalarsiz** tasdiqlaydi. Doimiy bron so'rovining muddati BK-3f bo'yicha, birinchi sanaga qadar |
+| SB-5  | **Narx:** har bir hafta **o'sha paytdagi narx** bilan hisoblanadi (`PricingPlan`). Owner narxni o'zgartirsa, hali boshlanmagan hafta bandlovlarining narxi qayta hisoblanadi va o'yinchiga "Narx o'zgardi: 150 000 → 180 000 so'm, 1-dekabrdan" xabari boradi. To'lov joyida (BK-14) |
+| SB-6  | **O'tkazib yuborish (skip):** Player bitta haftani bekor qiladi, seriya davom etadi. Cheklovlar: **ketma-ket ko'pi bilan 2 ta** va **oxirgi 8 haftada ko'pi bilan 3 ta**. Chegaradan oshadigan skip seriyani bekor qiladi (`TERMINATED`, sabab `SKIP_LIMIT`); bundan oldin o'yinchiga ogohlantirish va tasdiqlash so'raladi. O'yinga `freeCancelHours` (3 soat) dan kam qolganda qilingan skip ham hisoblanadi va BK-5 bo'yicha **kech bekor qilish** sifatida reputatsiyaga yoziladi. Owner bekor qilgan yoki band bo'lgani uchun yaratilmagan haftalar **neytral**: hisobga kirmaydi va ketma-ketlikni ham uzmaydi. O'ynalgan hafta ketma-ketlikni nolga tushiradi |
+| SB-7  | **Bo'shagan hafta:** skip qilingan sana darhol 🟢 bo'sh bo'ladi, qidiruvda va jadvalda boshqalarga ko'rinadi. Shu vaqtga `SlotWatch` bilan kutayotganlarga navbat bilan xabar boradi (VC-5d) |
+| SB-8  | **Haftalik eslatma:** har bir hafta bandlovidan **24 soat oldin** o'yinchiga "Ertaga 20:00, «X» 1-maydon, 180 000 so'm" xabari va `✅ Kelamiz` / `⏭ Bu hafta o'tkazaman` tugmalari boradi. Javob bermaslik bekor qilish emas, bandlov kuchda qoladi. Oddiy 2 soatlik eslatma ham saqlanadi. O'yinchining javobi darhol Owner va Staff'ga boradi ("Ali: kelishadi" / "Ali bu haftani o'tkazdi, vaqt bo'shadi"). Owner'ning kunlik 21:00 jadvalida doimiy bronlar 🔁 belgisi va javob holati bilan ko'rsatiladi |
+| SB-9  | **Tugash sanasi va uzaytirish:** tugash sanasi bo'lsa, oxirgi haftadan 7 kun oldin o'yinchiga `🔁 Uzaytirish` tugmasi bilan xabar boradi. U yangi tugash sanasini tanlaydi yoki muddatsiz qiladi. Qayta tasdiqlash kerak emas, Owner'ga xabar boradi. Yangi sanalardan biri allaqachon band bo'lsa, o'yinchiga ko'rsatiladi va o'sha hafta neytral hisoblanadi. Oxirgi hafta o'tgach seriya `ENDED` bo'ladi |
+| SB-10 | **Butun seriyani bekor qilish:** Player istalgan vaqtda bekor qiladi, barcha kelgusi hafta bandlovlari bekor bo'ladi (3 soatdan kam qolgani — kech bekor qilish). Owner faqat sabab bilan bekor qiladi (BK-6), Player darhol xabar oladi. Owner bitta haftani ham sabab bilan bekor qila oladi (bayram, ta'mir), bu hafta o'yinchi uchun neytral |
+| SB-11 | **Avtomatik to'xtatish:** seriyada oxirgi 8 haftada 2 ta `NO_SHOW` → `TERMINATED(NO_SHOW_LIMIT)`. O'yinchi bloklansa yoki bandlash huquqi to'xtatilsa (4.8, EC-B11) → `TERMINATED(PLAYER_SUSPENDED)`. Ikki tomonga xabar boradi, bo'shagan vaqtlar SB-7 bo'yicha ochiladi |
+| SB-12 | **Cheklovlar:** bitta Player'da ko'pi bilan **2 ta** faol (`PENDING` + `ACTIVE`) doimiy bron. Doimiy bron so'rovi BK-11 limitiga bitta so'rov sifatida kiradi. Uning har bir haftasi EC-B6 bo'yicha o'yinchining boshqa faol bandlovlari bilan kesishmasligi kerak. Owner venue sozlamasida doimiy bronni o'chirib qo'ya oladi (`standingEnabled`, standart — yoqilgan) |
+| SB-13 | **Ko'rinish (bot; Mini App — 9-bosqichda):** Player "Mening bandlovlarim"da doimiy bronni 🔁 belgisi bilan ko'radi: keyingi sana, tugash sanasi, "8 haftada 1/3 o'tkazish" hisoblagichi, amallar (bu haftani o'tkazish, uzaytirish, butunlay bekor qilish). Owner "Doimiy bronlar" ro'yxatini (maydon, kun, vaqt, o'yinchi, telefon) va jadvalda 🔁 belgisini ko'radi |
+
+**Doimiy bron holatlari:**
+
+```
+   [player so'rovi] ──► PENDING ──► REJECTED / EXPIRED / CANCELLED_BY_PLAYER
+                          │
+               owner/staff tasdiqladi            [owner ochdi] ─┐
+                          ▼                                     │
+                        ACTIVE ◄──────────────────────────────────┘
+                          ├── tugash sanasi o'tdi ──────────► ENDED
+                          ├── player bekor qildi / rad etdi ─► CANCELLED_BY_PLAYER
+                          ├── owner bekor qildi ─────────────► CANCELLED_BY_OWNER
+                          └── qoida (skip, no-show, blok) ───► TERMINATED (reason)
+```
+
+- Hafta bandlovlari oddiy `Booking` state machine'idan foydalanadi (4.4.1). Skip `CANCELLED_BY_PLAYER` bo'lib, ustiga `skip=true` belgisi qo'yiladi.
+- Event'lar: `StandingBookingRequested`, `…Activated`, `…Extended`, `…Ended`, `…Cancelled`, `…Terminated`, `StandingWeekSkipped`.
 
 ### 4.5 Reviews & Condition (Sharhlar va maydon holati) [MVP]
 
@@ -235,6 +275,12 @@ Kodda, bazada va hujjatda bir xil atamalar ishlatiladi.
 | 🔥 Bo'sh soatga chegirma (marketing)      | Shu shahardagi Player'lar          | **Faqat PREMIUM** (4.9)                                                                                                   |
 | Doimiy mijozlarga xabar (marketing)       | Shu stadionda o'ynagan Player'lar  | **Faqat PREMIUM** (4.9)                                                                                                   |
 | PENDING muddati tugashiga 10 daqiqa qoldi | Owner + Staff                      | Bot (qayta eslatma)                                                                                                       |
+| 🔁 Doimiy bron so'rovi / ochildi         | Owner + Staff / Player             | Bot: SB-1. Owner ochgan bo'lsa, Player'ga `❌ Men rozi emasman` tugmasi bilan                                              |
+| 🔁 Haftalik eslatma (24 soat oldin)      | Player                             | Bot: `✅ Kelamiz` / `⏭ Bu hafta o'tkazaman` (SB-8). Tranzaksion, MK cheklovlari qo'llanmaydi                              |
+| 🔁 O'yinchi javobi / hafta bo'shadi      | Owner + Staff                      | Bot (SB-8). Hafta bo'shasa, `SlotWatch` obunachilariga ham (SB-7)                                                          |
+| 🔁 Narx o'zgardi                         | Player                             | Bot (SB-5)                                                                                                                 |
+| 🔁 Tugashiga 7 kun qoldi                 | Player                             | Bot + `🔁 Uzaytirish` (SB-9)                                                                                              |
+| 🔁 Skip chegarasi / seriya to'xtatildi   | Player + Owner + Staff             | Bot: ogohlantirish oldindan, natija keyin (SB-6, SB-11)                                                                    |
 
 - Xabarnomalar **navbat (queue) orqali** asinxron yuboriladi. Domain tranzaksiyasi muvaffaqiyatli tugagandan keyingina yuboriladi (**Transactional Outbox**).
 - Telegram limitlariga rioya qilinadi (umumiy ~30 xabar/s, bitta chatga 1 xabar/s) — rate limiter + 429 bo'lganda `retry_after` bo'yicha qayta urinish.
@@ -289,7 +335,7 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 | ⭐ **Qidiruvda "Tavsiya etiladi"** (VC-5a)                                               | ❌                      | ✅                                                                   | MVP              |
 | 📊 Statistika                                                                            | Oddiy (bandlovlar soni) | To'liq: bandlik %, gavjum soatlar, taxminiy daromad, doimiy mijozlar | MVP              |
 | 👥 Doimiy mijozlar bazasi + ularga xabar                                                 | ❌                      | ✅ oyiga 2 ta                                                        | v2               |
-| 🔁 Takroriy bandlov (BK-10)                                                              | ❌                      | ✅                                                                   | v2               |
+| 🔁 Doimiy bron (BK-10, 4.4.2) — **tekin, FeatureGate'ga kirmaydi** (Q19)                 | ✅                      | ✅                                                                   | MVP              |
 | Xodimlar (Staff)                                                                         | 1 ta                    | Cheksiz                                                              | MVP              |
 | Rasmlar                                                                                  | 5 ta                    | 15 ta + video                                                        | MVP (video — v2) |
 | 💳 Oldindan to'lov / depozit                                                             | ❌                      | ✅                                                                   | v2               |
@@ -426,6 +472,7 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 | Schedule    | `PitchSchedule` | WeeklyHours, Exceptions, SlotSize          | Oraliqlar ustma-ust tushmaydi; davomiylik slot uzunligiga karrali            |
 | PricingPlan | `PricingPlan`   | PricingRule[]                              | Ish vaqtidagi har bir daqiqaga narx belgilangan (bo'sh joy yo'q)             |
 | Booking     | `Booking`       | TimeRange, PriceSnapshot, History          | State machine; TimeRange slot to'riga mos; boshlanishi kelajakda; ufq ichida |
+| StandingBooking | `StandingBooking` | Weekly slot, SkipLedger, History | State machine (4.4.2); skip limitlari (SB-6); hafta bandlovlari faqat `materializedUntil`gacha; bitta seriya + sana = bitta bandlov |
 | Block       | `Block`         | TimeRange, reason                          | Faol bandlov ustiga qo'yilmaydi                                              |
 | Review      | `Review`        | Ratings, OwnerReply                        | 1 booking = 1 review; booking `COMPLETED`                                    |
 
@@ -491,6 +538,8 @@ unique index: { pitchId: 1, slotStart: 1 }
 | `booking.expire`   | PENDING yaratilganda, delayed job | Ishga tushganda holat qayta tekshiriladi (idempotent)       |
 | `booking.complete` | Har 5 daqiqada cron               | `endAt < now` va `CONFIRMED` bo'lganlar → `COMPLETED`       |
 | `booking.remind`   | CONFIRMED bo'lganda, delayed      | Bekor qilinsa, job o'chiriladi yoki ishlaganda tekshiriladi |
+| `standing.materialize` | Har kuni + tasdiqlash/uzaytirishda | Oynani `horizonDays + 7` gacha suradi; `seriesId+businessDate` unique — idempotent (SB-3) |
+| `standing.weekly`  | Davriy tekshiruv (ADR-0006)       | 24 soatlik eslatma, tugashga 7 kun eslatmasi, `ENDED` (SB-8, SB-9) |
 | `review.invite`    | COMPLETED + 2 soat                |                                                             |
 | `outbox.dispatch`  | Doimiy                            | Outbox → event bus / notification queue                     |
 | `notify.telegram`  | Event'lardan                      | Rate-limited, retry + backoff                               |
@@ -550,8 +599,9 @@ unique index: { pitchId: 1, slotStart: 1 }
 | `pitches`            | `_id`, `venueId`, `name`, `format`, `surface`, `indoor`, `lighting`, `size`, `slotSizeMin`, `photos[]`, `status`, `rating`                                                                                                                                                                                                                                       | `venueId`                                                                                                                 |
 | `pitch_schedules`    | `pitchId`, `weekly[{dow, open, close}]`, `exceptions[{date, closed, open?, close?, reason}]`                                                                                                                                                                                                                                                                     | `pitchId` unique                                                                                                          |
 | `pricing_plans`      | `pitchId`, `rules[{kind, dows?, date?, from, to, pricePerHour}]`                                                                                                                                                                                                                                                                                                 | `pitchId` unique                                                                                                          |
-| `bookings`           | `_id`, `code` (qisqa, odam o'qiy oladigan), `pitchId`, `venueId`, `playerId?`, `guest{name,phone}?`, `source(BOT/MANUAL/WEB)`, `startAt`, `endAt`, `businessDate`, `price{amount,currency}`, `status`, `expiresAt?`, `rejectReason?(OWNER/SLOT_TAKEN)`, `cancelReason?`, `confirmedBy?`, `queueOrder` (so'rov kelgan vaqti), `history[]`, `seriesId?`, `version` | `pitchId+status+startAt` (navbatni topish); `playerId+startAt`; `venueId+businessDate`; `status+expiresAt`; `code` unique |
+| `bookings`           | `_id`, `code` (qisqa, odam o'qiy oladigan), `pitchId`, `venueId`, `playerId?`, `guest{name,phone}?`, `source(BOT/MANUAL/WEB)`, `startAt`, `endAt`, `businessDate`, `price{amount,currency}`, `status`, `expiresAt?`, `rejectReason?(OWNER/SLOT_TAKEN)`, `cancelReason?`, `confirmedBy?`, `queueOrder` (so'rov kelgan vaqti), `history[]`, `seriesId?`, `skip?`, `version` | `pitchId+status+startAt` (navbatni topish); `playerId+startAt`; `venueId+businessDate`; `status+expiresAt`; `code` unique; `seriesId+businessDate` unique (partial) |
 | `slot_locks`         | `pitchId`, `slotStart` (1 soatlik to'r), `ownerType(BOOKING/BLOCK)`, `ownerRefId`. **Faqat `CONFIRMED` bandlovlar va bloklar**                                                                                                                                                                                                                                   | **`pitchId+slotStart` unique**                                                                                            |
+| `standing_bookings`  | `_id`, `code`, `pitchId`, `venueId`, `playerId?`, `guest{name,phone}?`, `source(PLAYER/OWNER)`, `dow`, `startTime`, `durationMin`, `startsOn`, `endsOn?`, `status`, `terminateReason?`, `materializedUntil`, `expiresAt?`, `confirmedBy?`, `history[]`, `version` | `pitchId+dow+status`; `playerId+status`; `status+materializedUntil`; `code` unique |
 | `blocks`             | `_id`, `pitchId`, `startAt`, `endAt`, `reason`, `createdBy`                                                                                                                                                                                                                                                                                                      | `pitchId+startAt`                                                                                                         |
 | `reviews`            | `_id`, `bookingId`, `venueId`, `pitchId`, `authorId`, `ratings{}`, `text`, `ownerReply?`, `reportsCount`, `status`                                                                                                                                                                                                                                               | `bookingId` unique; `venueId+createdAt`                                                                                   |
 | `condition_reports`  | `pitchId`, `authorId`, `text`, `tags[]`, `expiresAt`                                                                                                                                                                                                                                                                                                             | `expiresAt` TTL                                                                                                           |
@@ -585,6 +635,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | **6a**      | Marketing + Subscription | "Yangi polya" e'loni, MK-qoidalari, `SlotWatch`, `FeatureGate`, asoschi uchun 3 oylik trial, chegirma e'loni, "Tavsiya etiladi"                                                                                   | Haftalik limit va 10:00–21:00 oynasi testlangan; FREE stadion premium funksiyani ishlata olmaydi                                                                                                                                          |
 | **7**       | Admin + Hardening        | Moderatsiya, statistika, rate limit, Sentry, backup, load test                                                                                                                                                    | Bot p95 < 1 s; xavfsizlik checklist'i                                                                                                                                                                                                     |
 | **8**       | REST API + OpenAPI       | Web uchun endpointlar, initData auth, contracts paketi                                                                                                                                                            | OpenAPI hujjati; e2e testlar                                                                                                                                                                                                              |
+| **8b**      | Doimiy bron (Q19)        | `StandingBooking`: domain + skip qoidalari → oldindan ochish va tranzaksion tasdiqlash → bot (so'rov, tasdiqlash, haftalik eslatma, uzaytirish, Owner ro'yxati) → REST endpointlari. Mini App ekranlari 9-bosqichda, alohida | Skip qoidalari unit testlangan; parallel tasdiqlashda seriya va bir martalik so'rov to'qnashsa aniq bittasi yutadi; job takror ishlasa dublikat bandlov yo'q; `pnpm verify` yashil |
 | **9** [v2]  | React Mini App           | Xarita, vizual jadval (kalendar)                                                                                                                                                                                  |                                                                                                                                                                                                                                           |
 | **10** [v2] | To'lovlar                | Depozit, qaytarish                                                                                                                                                                                                |                                                                                                                                                                                                                                           |
 
@@ -615,6 +666,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | Q15 | Premium funksiyalar ro'yxati                                    | ✅ **QAROR:** 4.9-bo'limdagi jadval                                                                                      |
 | Q16 | Ishga tushirishda premium                                       | ✅ **QAROR:** barcha Owner'larga 3 oy tekin ("Asoschi hamkor")                                                           |
 | Q17 | Orientirlar katalogi MVP'gami                                   | ✅ **QAROR (standart):** ha (VC-4b)                                                                                      |
+| Q19 | Doimiy bron (2026-11-22)                                        | ✅ **QAROR:** MVP, **barcha uchun tekin** (PREMIUM emas). Skip: ketma-ket ≤ 2, 8 haftada ≤ 3; narx har hafta o'sha paytdagi; ochish — Player so'rovi + Owner tasdig'i, Owner o'yinchi uchun (rad etish mumkin) yoki mehmon uchun; ixtiyoriy tugash sanasini Player qo'yadi va uzaytiradi; bo'shagan hafta hammaga ochiladi + `SlotWatch`; 24 soatlik eslatma Player'ga, javobi Owner/Staff'ga (4.4.2) |
 
 ---
 
@@ -705,6 +757,23 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | EC-B17 | Bandlov o'rtasida (bitta tranzaksiyada) Mongo uzilishi                          | Tranzaksiya bekor bo'ladi, lock'lar qolmaydi; transient xatolarda retry (`withTransaction`)                                                                                                                                                                                |
 | EC-B18 | Bir xil nomli stadionlar / dublikat stadion qo'shish                            | Admin tasdiqlashda yaqin lokatsiya (≤100 m) + o'xshash nom bo'yicha dublikat ogohlantirishi                                                                                                                                                                                |
 
+### 12.2a Doimiy bron (SB)
+
+| ID     | Holat | Kutilgan xatti-harakat |
+| ------ | ----- | ---------------------- |
+| EC-SB1 | Owner doimiy bronning ochilgan haftasiga blok qo'ymoqchi | Blok yaratilmaydi (EC-B13). Owner avval o'sha haftani sabab bilan bekor qiladi (o'yinchi uchun neytral) |
+| EC-SB2 | Job yangi sanani ochayotganda u band (blok, qo'lda bandlov, yopiq kun) | Hafta bandlovi yaratilmaydi, hafta neytral; o'yinchi va Owner'ga xabar boradi |
+| EC-SB3 | Bitta haftalik vaqtga ikki o'yinchi doimiy bron so'radi | Ikkalasi navbatda (BK-3a); bittasi tasdiqlansa, ikkinchisi `SLOT_TAKEN` |
+| EC-SB4 | Doimiy bron so'rovi bilan bir vaqtda kimdir shu sanaga bir martalik so'rovni tasdiqlatdi | Slot-lock: aniq bittasi yutadi. Seriya yutqazsa, Owner'ga band sanalar ro'yxati qayta ko'rsatiladi (SB-4) |
+| EC-SB5 | Doimiy bronning biror haftasi o'yinchining boshqa bandlovi bilan kesishadi | So'rov yaratilmaydi, kesishgan sana ko'rsatiladi (EC-B6) |
+| EC-SB6 | O'yinchi `✅ Kelamiz` deb, keyin o'sha haftani bekor qildi | Oddiy skip: SB-6 qoidalari, 3 soatdan kam qolgan bo'lsa kech bekor qilish |
+| EC-SB7 | Eslatma tugmasi o'yin boshlangandan keyin bosildi | "Bu hafta o'yini boshlangan" deyiladi, hech narsa o'zgarmaydi |
+| EC-SB8 | `standing.materialize` bir necha kun ishlamadi yoki ikki marta ishladi | `+7` kunlik zaxira tufayli ufq ichidagi sanalar band qoladi; `seriesId+businessDate` unique dublikatga yo'l qo'ymaydi |
+| EC-SB9 | Owner bandlash ufqini (`horizonDays`) oshirdi | Oyna keyingi job'da yangi ufq + 7 gacha kengayadi; ufq kattalashib, job hali ishlamagan bo'lsa, bu sanalar qidiruvda seriyani hisobga oladi (`ACTIVE` seriya band deb ko'rsatiladi) |
+| EC-SB10 | Owner o'yinchi uchun ochgan seriyani o'yinchi rad etdi | `CANCELLED_BY_PLAYER`, reputatsiyaga ta'sir qilmaydi, vaqtlar ochiladi (SB-7) |
+| EC-SB11 | Jadval yoki narx o'zgardi, doimiy bron yangi jadvaldan tashqarida qoldi | EC-S2 ogohlantirishiga doimiy bronlar ham kiradi; Owner seriyani bekor qiladi yoki qoldiradi. Narx o'zgarsa SB-5 |
+| EC-SB12 | Maydon `MAINTENANCE`/`ARCHIVED` bo'ldi | EC-B9 ro'yxatiga seriyalar ham kiradi; arxivlansa seriyalar Owner sababi bilan bekor qilinadi |
+
 ### 12.3 Telegram (T)
 
 | ID     | Holat                                                           | Kutilgan xatti-harakat                                                                               |
@@ -762,7 +831,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 
 - Onlayn to'lov va pulni qaytarish
 - React web-app / Mini App (faqat API tayyorgarligi qilinadi)
-- Takroriy bandlovlar
+- Doimiy bron qo'shimchalari: pauza ("2 hafta ta'tildaman"), seriyani boshqa o'yinchiga (sardorga) o'tkazish, haftada bir necha kun bitta seriyada, 2 haftada bir, seriya uchun depozit/chegirma, Owner uchun seriyalar statistikasi
 - Jamoa yig'ish / "o'yinchi qidiryapmiz" funksiyasi
 - Turnirlar
 - Push/SMS xabarnomalar (faqat Telegram)
