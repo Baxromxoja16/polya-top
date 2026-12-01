@@ -17,6 +17,7 @@ import {
   LineupAlertSchema,
   MongoLineupAlertStore,
 } from './infrastructure/mongo-lineup-alert.store.js';
+import { LineupsController } from './interface/http/lineups.controller.js';
 import { LineupNotifier } from './interface/lineup-notifier.js';
 import { LineupSweeper } from './interface/lineup-sweeper.js';
 import { LineupBotFeature, LineupDeepLinkBotFeature } from './interface/telegram/lineup.bot.js';
@@ -33,6 +34,7 @@ import { LineupBotFeature, LineupDeepLinkBotFeature } from './interface/telegram
     GeographyModule,
     IdentityModule,
   ],
+  controllers: [LineupsController],
   providers: [
     { provide: LineupStore, useClass: MongoLineupStore },
     { provide: LineupAlertStore, useClass: MongoLineupAlertStore },

@@ -24,6 +24,7 @@ export interface AccountView {
   phone: string | null;
   language: Language;
   blocked: boolean;
+  cityId: string | null;
 }
 
 @Injectable()
@@ -56,6 +57,7 @@ export class IdentityQueries {
       phone: user.phone?.value ?? null,
       language: user.language,
       blocked: user.status === 'BLOCKED',
+      cityId: user.cityId,
     };
   }
 

@@ -61,6 +61,30 @@ export {
   pageOf,
   pageQuerySchema,
 } from './common.js';
+export {
+  type EditLineupRequest,
+  editLineupSchema,
+  JOIN_STATUSES,
+  type JoinLineupRequest,
+  joinLineupSchema,
+  LINEUP_LEVELS,
+  LINEUP_STATUSES,
+  type LineupAlertsDto,
+  type LineupDto,
+  type LineupFeedQuery,
+  type LineupFeedResponse,
+  type LineupRequestDto,
+  lineupAlertsSchema,
+  lineupCodeSchema,
+  lineupDtoSchema,
+  lineupFeedQuerySchema,
+  lineupFeedResponseSchema,
+  lineupRequestDtoSchema,
+  type MyLineupsResponse,
+  myLineupsResponseSchema,
+  type OpenLineupRequest,
+  openLineupSchema,
+} from './lineup.js';
 export { API_ROUTES, type ApiRoute, buildOpenApiDocument } from './openapi.js';
 export {
   PROBLEM_JSON_CONTENT_TYPE,

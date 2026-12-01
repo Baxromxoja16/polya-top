@@ -25,6 +25,16 @@ import {
   venueSearchResponseSchema,
 } from './catalog.js';
 import { geoPointSchema, localizedTextSchema, moneySchema } from './common.js';
+import {
+  editLineupSchema,
+  joinLineupSchema,
+  lineupAlertsSchema,
+  lineupDtoSchema,
+  lineupFeedQuerySchema,
+  lineupFeedResponseSchema,
+  myLineupsResponseSchema,
+  openLineupSchema,
+} from './lineup.js';
 import { PROBLEM_JSON_CONTENT_TYPE, problemDetailsSchema } from './problem-details.js';
 
 /**
@@ -32,7 +42,7 @@ import { PROBLEM_JSON_CONTENT_TYPE, problemDetailsSchema } from './problem-detai
  * tekshiradigan Zod sxemalarining O'ZI. e2e test har bir Nest route'i shu yerda borligini tekshiradi.
  */
 
-type Method = 'get' | 'post';
+type Method = 'get' | 'post' | 'patch';
 
 /** Xato: HTTP status → mumkin bo'lgan barqaror `code`lar */
 type Problems = Partial<Record<400 | 401 | 403 | 404 | 409 | 422 | 503, readonly string[]>>;
@@ -43,7 +53,7 @@ export interface ApiRoute {
   path: string;
   operationId: string;
   summary: string;
-  tag: 'auth' | 'catalog' | 'booking';
+  tag: 'auth' | 'catalog' | 'booking' | 'lineup';
   auth?: boolean;
   query?: z.ZodType;
   body?: z.ZodType;
@@ -210,7 +220,164 @@ export const API_ROUTES: readonly ApiRoute[] = [
       409: ['BOOKING_ALREADY_HANDLED', 'STANDING_SKIP_LIMIT'],
     },
   },
+  ...lineupRoutes(),
 ];
+
+/** TZ 4.10, LU-15: "O'yinchi qidiryapmiz". `code` — bot bilan bir xil xato kodlari */
+function lineupRoutes(): ApiRoute[] {
+  const change = (
+    path: string,
+    operationId: string,
+    summary: string,
+    conflicts: readonly string[],
+  ): ApiRoute => ({
+    method: 'post',
+    path,
+    operationId,
+    summary,
+    tag: 'lineup',
+    auth: true,
+    response: { status: 200, schema: lineupDtoSchema },
+    problems: {
+      ...AUTH_PROBLEMS,
+      403: ['ACCOUNT_BLOCKED', 'FORBIDDEN'],
+      404: ['LINEUP_NOT_FOUND'],
+      409: conflicts,
+    },
+  });
+  const decision = (action: string, summary: string, conflicts: readonly string[]) =>
+    change(
+      `/lineups/{code}/requests/{userId}/${action}`,
+      `${action}LineupRequest`,
+      summary,
+      conflicts,
+    );
+  return [
+    {
+      method: 'get',
+      path: '/lineups',
+      operationId: 'listLineups',
+      summary: "Shahardagi ochiq e'lonlar, boshlanish vaqti bo'yicha (LU-4)",
+      tag: 'lineup',
+      auth: true,
+      query: lineupFeedQuerySchema,
+      response: { status: 200, schema: lineupFeedResponseSchema },
+      problems: { 400: ['VALIDATION_FAILED'], ...AUTH_PROBLEMS },
+    },
+    {
+      method: 'post',
+      path: '/lineups',
+      operationId: 'openLineup',
+      summary: "Tasdiqlangan bandlov uchun e'lon berish (LU-1, LU-3)",
+      tag: 'lineup',
+      auth: true,
+      body: openLineupSchema,
+      response: { status: 201, schema: lineupDtoSchema },
+      problems: {
+        400: ['VALIDATION_FAILED'],
+        ...AUTH_PROBLEMS,
+        409: ['TOO_MANY_OPEN', 'ALREADY_OPEN'],
+        422: ['NOT_ELIGIBLE', 'TOO_LATE', 'INVALID_NOTE', 'INVALID'],
+      },
+    },
+    {
+      method: 'get',
+      path: '/lineups/{code}',
+      operationId: 'getLineup',
+      summary: "Bitta e'lon (ulashish havolasi kodi bilan)",
+      tag: 'lineup',
+      auth: true,
+      response: { status: 200, schema: lineupDtoSchema },
+      problems: { ...AUTH_PROBLEMS, 404: ['LINEUP_NOT_FOUND'] },
+    },
+    {
+      method: 'patch',
+      path: '/lineups/{code}',
+      operationId: 'editLineup',
+      summary: "E'lonni tahrirlash — faqat egasi (LU-10)",
+      tag: 'lineup',
+      auth: true,
+      body: editLineupSchema,
+      response: { status: 200, schema: lineupDtoSchema },
+      problems: {
+        400: ['VALIDATION_FAILED'],
+        ...AUTH_PROBLEMS,
+        403: ['ACCOUNT_BLOCKED', 'FORBIDDEN'],
+        404: ['LINEUP_NOT_FOUND'],
+        409: ['NOT_OPEN'],
+        422: ['BELOW_ACCEPTED', 'INVALID_NOTE', 'INVALID'],
+      },
+    },
+    change('/lineups/{code}/close', 'closeLineup', "E'lonni yopish (LU-11)", ['NOT_OPEN']),
+    {
+      method: 'post',
+      path: '/lineups/{code}/requests',
+      operationId: 'joinLineup',
+      summary: "Qo'shilish so'rovi (LU-5)",
+      tag: 'lineup',
+      auth: true,
+      body: joinLineupSchema,
+      response: { status: 201, schema: lineupDtoSchema },
+      problems: {
+        400: ['VALIDATION_FAILED'],
+        ...AUTH_PROBLEMS,
+        403: ['ACCOUNT_BLOCKED', 'PHONE_REQUIRED', 'RESTRICTED'],
+        404: ['LINEUP_NOT_FOUND'],
+        409: [
+          'NOT_OPEN',
+          'NO_SEATS',
+          'OWN_LINEUP',
+          'ALREADY_REQUESTED',
+          'NOT_ALLOWED_AGAIN',
+          'PLAYER_OVERLAP',
+          'TOO_MANY_PENDING',
+        ],
+        422: ['TOO_LATE', 'INVALID'],
+      },
+    },
+    change('/lineups/{code}/withdraw', 'withdrawLineupRequest', "So'rovni qaytarib olish (LU-8)", [
+      'NOT_PENDING',
+    ]),
+    change('/lineups/{code}/leave', 'leaveLineup', "O'yindan chiqish (LU-9)", [
+      'NOT_OPEN',
+      'NOT_ACCEPTED',
+    ]),
+    decision('accept', 'Qabul qilish — raqamlar almashinadi (LU-7)', ['NOT_OPEN', 'NOT_PENDING']),
+    decision('decline', 'Rad etish (LU-7)', ['NOT_PENDING']),
+    decision('remove', "Ro'yxatdan chiqarish (LU-9)", ['NOT_OPEN', 'NOT_ACCEPTED']),
+    {
+      method: 'get',
+      path: '/me/lineups',
+      operationId: 'listMyLineups',
+      summary: "Mening e'lonlarim va qo'shilgan o'yinlarim",
+      tag: 'lineup',
+      auth: true,
+      response: { status: 200, schema: myLineupsResponseSchema },
+      problems: AUTH_PROBLEMS,
+    },
+    {
+      method: 'get',
+      path: '/me/lineup-alerts',
+      operationId: 'getLineupAlerts',
+      summary: '"Odam kerak" xabarlari holati (LU-13)',
+      tag: 'lineup',
+      auth: true,
+      response: { status: 200, schema: lineupAlertsSchema },
+      problems: AUTH_PROBLEMS,
+    },
+    {
+      method: 'post',
+      path: '/me/lineup-alerts',
+      operationId: 'setLineupAlerts',
+      summary: '"Odam kerak" xabarlarini yoqish/o\'chirish (LU-13)',
+      tag: 'lineup',
+      auth: true,
+      body: lineupAlertsSchema,
+      response: { status: 200, schema: lineupAlertsSchema },
+      problems: { 400: ['VALIDATION_FAILED'], ...AUTH_PROBLEMS },
+    },
+  ];
+}
 
 /** `components.schemas` ga chiqadigan nomli sxemalar (qolganlari joyida yoziladi) */
 const COMPONENTS: Record<string, z.ZodType> = {
@@ -231,6 +398,9 @@ const COMPONENTS: Record<string, z.ZodType> = {
   CreateBookingResponse: createBookingResponseSchema,
   Booking: bookingDtoSchema,
   MyBookingsResponse: myBookingsResponseSchema,
+  Lineup: lineupDtoSchema,
+  LineupFeedResponse: lineupFeedResponseSchema,
+  OpenLineupRequest: openLineupSchema,
 };
 
 type Json = Record<string, unknown>;
@@ -352,6 +522,7 @@ export function buildOpenApiDocument(opts: { serverUrl: string; version: string 
       { name: 'auth', description: 'Kirish va sessiya (ID-7)' },
       { name: 'catalog', description: 'Shaharlar, stadionlar, bo‘sh vaqtlar' },
       { name: 'booking', description: 'O‘yinchi bandlovlari' },
+      { name: 'lineup', description: 'O‘yinchi qidiryapmiz: e’lonlar va qo‘shilish (TZ 4.10)' },
     ],
     paths,
     components: {
