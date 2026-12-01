@@ -425,6 +425,11 @@ export class BookingService {
     return this.store.reputation(playerId, since);
   }
 
+  /** TZ 4.8: bandlash huquqi vaqtincha to'xtatilganmi (boshqa kontekstlar uchun, LU-5) */
+  async isRestricted(playerId: string): Promise<boolean> {
+    return isRestricted(await this.reputationOf(playerId), this.clock.now());
+  }
+
   /** TZ 4.6: o'yindan 2 soat oldin eslatma (faqat bot orqali bandlovlar) */
   dueReminders(limit = 200): Promise<Booking[]> {
     const now = this.clock.now();

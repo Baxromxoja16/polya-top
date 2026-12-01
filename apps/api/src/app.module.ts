@@ -7,6 +7,7 @@ import { BookingModule } from './modules/booking/index.js';
 import { CatalogModule } from './modules/catalog/index.js';
 import { GeographyModule } from './modules/geography/index.js';
 import { IdentityModule } from './modules/identity/index.js';
+import { LineupModule } from './modules/lineup/index.js';
 import { MarketingModule } from './modules/marketing/index.js';
 import { ReviewsModule } from './modules/reviews/index.js';
 import { SchedulingModule } from './modules/scheduling/index.js';
@@ -42,6 +43,7 @@ import { ClockModule } from './platform/time/clock.module.js';
     SubscriptionModule,
     MarketingModule,
     AdminModule,
+    LineupModule,
   ],
 })
 export class AppModule {}
