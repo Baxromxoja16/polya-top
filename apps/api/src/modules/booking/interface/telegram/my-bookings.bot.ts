@@ -73,6 +73,7 @@ const m = defineMessages(
     cannotCancel: "Bu bandlovni endi bekor qilib bo'lmaydi.",
     again: (when: string) => `🔁 ${when} — davom etamizmi?`,
     btnContinue: '⏱ Davom etish',
+    btnLineup: "🤝 O'yinchi qidirish",
   },
   {
     upcomingTitle: '📅 Предстоящие брони:',
@@ -103,6 +104,7 @@ const m = defineMessages(
     cannotCancel: 'Эту бронь уже нельзя отменить.',
     again: (when) => `🔁 ${when} — продолжим?`,
     btnContinue: '⏱ Продолжить',
+    btnLineup: '🤝 Найти игроков',
   },
 );
 
@@ -228,6 +230,12 @@ export class MyBookingsBotFeature implements BotFeature {
   private async details(ctx: BotContext, b: Booking, c: PitchContext): Promise<void> {
     const t = m[ctx.lang];
     const kb = new InlineKeyboard();
+    // TZ LU-2: tasdiqlangan bandlov uchun "O'yinchi qidiryapmiz" e'loni (Lineup moduli `lu:nb:` ni tutadi)
+    if (
+      b.status === 'CONFIRMED' &&
+      b.range.start.getTime() - this.clock.now().getTime() > 30 * 60_000
+    )
+      kb.text(t.btnLineup, `lu:nb:${b.id}`).row();
     if (b.isActive && b.range.start > this.clock.now()) {
       // TZ SB-6: doimiy bron haftasi bekor qilinmaydi — o'tkaziladi
       if (b.seriesId) kb.text(standingMessages[ctx.lang].btnSkip, `sb:s:${b.id}`).row();

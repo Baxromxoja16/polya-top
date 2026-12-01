@@ -7,6 +7,8 @@ export const MAIN_MENU = {
   nearby: { uz: '📍 Yaqin atrofdagi stadionlar', ru: '📍 Стадионы рядом' },
   bookings: { uz: '📅 Mening bandlovlarim', ru: '📅 Мои брони' },
   favorites: { uz: '⭐ Sevimlilar', ru: '⭐ Избранное' },
+  /** TZ 4.10 */
+  lineup: { uz: "🤝 O'yinchi qidiryapmiz", ru: '🤝 Ищем игроков' },
   settings: { uz: '⚙️ Sozlamalar', ru: '⚙️ Настройки' },
   owner: { uz: '🏟 Stadion egasiman', ru: '🏟 Я владелец стадиона' },
 } as const satisfies Record<string, Record<Language, string>>;
@@ -60,6 +62,8 @@ export function mainMenuKeyboard(lang: Language, withAdminPanel = false): Keyboa
   const l = (item: MainMenuItem) => MAIN_MENU[item][lang];
   const kb = new Keyboard()
     .text(l('find'))
+    .row()
+    .text(l('lineup'))
     .row()
     .text(l('nearby'))
     .text(l('bookings'))
