@@ -271,6 +271,10 @@ O'yinchilar (ko'pincha jamoa sardori) bir vaqtda har hafta o'ynaydi. Doimiy bron
 | Sharh taklifi                             | Player                             | Bot, o'yindan 2 soat keyin                                                                                                |
 | Yangi sharh                               | Owner                              | Bot                                                                                                                       |
 | Kutilgan vaqt bo'shadi (`SlotWatch`)      | Obunachi Player'lar (navbat bilan) | Bot + "Bandlash" tugmasi                                                                                                  |
+| 🤝 E'longa qo'shilish so'rovi              | E'lon egasi                        | Bot: ism, necha kishi, ishonchlilik, "Qabul / Rad" (raqamsiz, LU-6)                                                       |
+| 🤝 So'rov qabul qilindi                    | Ikki tomon                         | Bot: bir-birining **raqami**, stadion, vaqt, to'lov (LU-7)                                                                |
+| 🤝 Rad / joy qolmadi / chiqdi / chiqarildi / o'yin bekor | Qarshi tomon(lar)    | Bot (LU-7, LU-9, LU-11)                                                                                                    |
+| 🤝 Yangi e'lon                             | "Odam kerak"ni **yoqqan** Player'lar (shu shahar) | Bot, 08:00–22:00, kuniga ≤ 5 ta, `🔕 O'chirish` tugmasi (LU-13)                                          |
 | 🆕 **Yangi polya ochildi** (marketing)    | Shu shahardagi barcha Player'lar   | Bot: nom, orientir, narx, rasm (bo'lsa), "Ko'rish / Bandlash" tugmalari. **Tekin**, har bir stadion uchun bir marta (Q14) |
 | 🔥 Bo'sh soatga chegirma (marketing)      | Shu shahardagi Player'lar          | **Faqat PREMIUM** (4.9)                                                                                                   |
 | Doimiy mijozlarga xabar (marketing)       | Shu stadionda o'ynagan Player'lar  | **Faqat PREMIUM** (4.9)                                                                                                   |
@@ -348,6 +352,45 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 - Chegirmali slot band bo'lib qolsa, e'londagi "Bandlash" tugmasi "Band bo'ldi" deb javob beradi.
 - MK-1…MK-7 qoidalari chegirma e'loniga ham qo'llanadi (premium spamga ruxsat bermaydi).
 
+### 4.10 "🤝 O'yinchi qidiryapmiz" (`Lineup`) [MVP, tekin] (Q21)
+
+Maydonni bandlagan o'yinchiga ko'pincha 1–3 kishi yetmaydi. U e'lon beradi, shahardagi boshqa o'yinchilar qo'shilish so'rovini yuboradi, e'lon egasi qabul qiladi va ular telefonda kelishadi. Funksiya **tekin**: u yangi o'yinchilarni botga olib keladi (ulashish havolasi orqali).
+
+| ID    | Talab |
+| ----- | ----- |
+| LU-1  | **Kim e'lon beradi:** faqat o'zining **`CONFIRMED`** bandlovi bor Player (bot/web orqali, doimiy bronning hafta bandlovi ham). O'yin boshlanishiga **kamida 30 daqiqa** qolgan bo'lishi kerak. Bitta bandlovga **bitta** faol e'lon. Bandlovsiz e'lon — v2 (14-bo'lim) |
+| LU-2  | **Ochish joylari:** "📅 Mening bandlovlarim"dagi tasdiqlangan bandlov kartochkasida `🤝 O'yinchi qidirish` tugmasi; asosiy menyudagi `🤝 O'yinchi qidiryapmiz` → `➕ E'lon berish` (faqat mos bandlovlar ro'yxati chiqadi, bo'lmasa "Avval maydon bandlang" + `⚽ Bo'sh maydon topish`) |
+| LU-3  | **Parametrlar:** necha kishi kerak (**1–10**, majburiy); daraja (ixtiyoriy: havaskor / o'rta / kuchli); bir kishiga to'lov (ixtiyoriy, 0–500 000 so'm, EC-O2 normallashtirishi); izoh (ixtiyoriy, ≤ 200 belgi, so'kinish filtri, telefon raqami va havola taqiqlanadi). Maydon, manzil, vaqt va davomiylik bandlovdan avtomatik olinadi. Yuborishdan oldin xulosa ko'rsatiladi |
+| LU-4  | **Lenta:** `🤝 O'yinchi qidiryapmiz` foydalanuvchi shahridagi `OCHIQ` e'lonlarni **boshlanish vaqti bo'yicha** ko'rsatadi (sahifada 5 ta, `Bugun / Ertaga / Hammasi` filtri). Kartochka: stadion, maydon, sana-vaqt, "3 tadan 1 joy qoldi", daraja, to'lov, izoh, e'lon egasining ismi va ishonchliligi (4.8: "12 marta o'ynagan"). Tugmalar: `✋ Qo'shilaman`, `📍 Xarita`, `📤 Ulashish`. Bloklangan foydalanuvchilarning e'lonlari va o'yinchining o'z e'lonlari lentada chiqmaydi; o'zinikilar `📋 Mening e'lonlarim`da |
+| LU-5  | **Qo'shilish so'rovi:** `✋ Qo'shilaman` → "Necha kishisiz?" (1 / 2 / 3, faqat qolgan joyga sig'adigani) → so'rov `KUTILMOQDA`. Shartlar: telefon raqami bor (yo'q bo'lsa ID oqimi bo'yicha so'raladi va so'rov davom etadi); o'z e'loni emas; bloklanmagan va bandlash huquqi to'xtatilmagan (4.8); shu vaqtga **kesishadigan** `CONFIRMED` bandlovi yoki qabul qilingan boshqa e'loni yo'q (EC-B6 kabi); bir vaqtda ko'pi bilan **3 ta** kutilayotgan so'rov; bitta e'longa bitta faol so'rov (ikki marta bosish — EC-B2 kabi) |
+| LU-6  | **E'lon egasiga xabar:** qo'shiluvchining ismi, necha kishi ekani, ishonchliligi (4.8, "⚠️ Ishonchsiz o'yinchi" belgisi ham) va `✅ Qabul qilish` / `❌ Rad etish` tugmalari. **Telefon raqami bu bosqichda ko'rsatilmaydi** |
+| LU-7  | **Qabul:** ikki tomon **bir-birining raqamini** oladi (bosilsa qo'ng'iroq), qo'shiluvchiga stadion, manzil/xarita, vaqt va to'lov boradi. Bo'sh joylar kamayadi. Joy qolmasa e'lon `TO'LDI` bo'ladi, qolgan kutilayotgan so'rovlar avtomatik rad etiladi: "Bu e'londa joy qolmadi". **Rad etish:** qo'shiluvchiga muloyim xabar (sabab so'ralmaydi). Rad etilgan yoki chiqarilgan o'yinchi shu e'longa qayta so'rov yubora olmaydi |
+| LU-8  | **Kutilayotgan so'rov muddati:** e'lon yopilguncha yoki o'yinga 30 daqiqa qolguncha. So'rovga 2 soat javob berilmasa, e'lon egasiga bir marta eslatma boradi. Qo'shiluvchi o'z so'rovini istalgan vaqtda qaytarib oladi |
+| LU-9  | **Chiqish va chiqarish:** qabul qilingan o'yinchi `🚪 Chiqaman` bilan chiqadi, e'lon egasi `Ishtirokchilar` ro'yxatidan chiqaradi (sabab ixtiyoriy). Ikkala holatda ham joy qayta ochiladi (`TO'LDI` → `OCHIQ`) va qarshi tomonga xabar boradi. MVP'da reputatsiyaga ta'sir qilmaydi |
+| LU-10 | **Tahrirlash:** e'lon egasi kerakli odamlar sonini (qabul qilinganlardan kam emas), darajani, to'lovni va izohni o'zgartira oladi. Son kamaysa va joy qolmasa, e'lon `TO'LDI` bo'ladi (LU-7 dagidek) |
+| LU-11 | **Yopilish:** egasi `🔒 Yopish` bilan yopadi → `YOPILDI`; o'yin boshlanganda → `MUDDATI O'TDI`; bandlov bekor bo'lsa (Player, Owner, admin bloki, doimiy bron skip'i) → `BEKOR`. Yopilishda kutayotganlarga xabar boradi; `BEKOR`da qabul qilinganlarga ham "O'yin bekor qilindi" xabari boradi |
+| LU-12 | **Ulashish:** `📤 Ulashish` Telegram ulashish oynasini ochadi (`t.me/share/url`, SB-8 kabi): "🤝 Bugun 20:00, «X» stadion — 2 ta o'yinchi kerak. Qo'shilish: t.me/<bot>?start=lu_<kod>". Havola bosilganda (yangi foydalanuvchi uchun — onboarding'dan keyin) e'lon kartochkasi ochiladi. Yopilgan e'lon havolasi: "E'lon yopilgan" + lenta tugmasi. Xabarni o'yinchining o'zi yuboradi, MK cheklovlari qo'llanmaydi |
+| LU-13 | **Yangi e'lonlar haqida xabar — faqat yoqqanlarga.** `⚙️ Sozlamalar` va lenta pastida `🔔 "Odam kerak" xabarlari` tugmasi (**standart — o'chiq**). Yoqqanlarga o'z shahridagi yangi e'lon haqida xabar boradi (kartochka + `✋ Qo'shilaman`). Yuborilmaydi: e'lon egasiga, bloklanganlarga, shu vaqtga kesishadigan bandlovi borlarga, 22:00–08:00 oralig'ida (keyinga surilmaydi: e'lon vaqtli). Bitta foydalanuvchiga **kuniga ko'pi bilan 5 ta**. Har bir xabarda `🔕 O'chirish` tugmasi. Bu foydalanuvchi o'zi so'ragan xabar, shuning uchun MK-2 haftalik limitiga kirmaydi, lekin MK-6 (navbat, rate limit) qo'llanadi |
+| LU-14 | **Moderatsiya va admin:** foydalanuvchi bloklansa (EC-B11), uning e'lonlari `BEKOR`, so'rovlari bekor bo'ladi. `/stats` (AD-4)ga: e'lonlar, so'rovlar, qabul qilinganlar, to'lgan e'lonlar ulushi |
+| LU-15 | **REST** (7.7): `GET /lineups` (shahar, sana filtri), `GET /lineups/:code`, `POST /lineups`, `PATCH /lineups/:code`, `POST /lineups/:code/close`, `POST /lineups/:code/requests`, so'rovni qaytarib olish/chiqish, egasi uchun qabul/rad/chiqarish, `GET /me/lineups`. Bot bilan bir xil use case'lar. **Mini App ekrani — 9-bosqich branch'ida, alohida** |
+
+**E'lon holatlari:**
+
+```
+   [create] ──► OCHIQ ◄──── kimdir chiqdi / chiqarildi / son oshirildi ───┐
+                  │                                                       │
+                  ├── joylar to'ldi ──────────────────────► TO'LDI ───────┘
+                  ├── egasi yopdi ───────────────────────► YOPILDI
+                  ├── o'yin boshlandi ───────────────────► MUDDATI O'TDI
+                  └── bandlov bekor / egasi bloklandi ───► BEKOR
+           (TO'LDI ham yopiladi, muddati o'tadi va bekor bo'ladi)
+```
+
+**Qo'shilish so'rovi holatlari:** `KUTILMOQDA` → `QABUL` / `RAD` (sabab: egasi / joy qolmadi / e'lon yopildi) / `QAYTARIB OLINDI` / `MUDDATI O'TDI`; `QABUL` → `CHIQDI` / `CHIQARILDI`.
+
+- Bo'sh joylar invarianti: `qabul qilinganlar (kishi soni) ≤ kerakli son`. Qabul qilish optimistic locking (`version`) bilan, parallel qabulda ortiqcha odam qo'shilmaydi (EC-L1).
+- Event'lar: `LineupOpened`, `LineupFilled`, `LineupReopened`, `LineupClosed`, `LineupCancelled`, `LineupExpired`, `LineupRequestCreated`, `…Accepted`, `…Declined`, `…Withdrawn`, `…Left`, `…Removed`.
+
 ---
 
 ## 5. Telegram bot UX
@@ -359,7 +402,8 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 📍 Yaqin atrofdagi stadionlar
 📅 Mening bandlovlarim
 ⭐ Sevimlilar
-⚙️ Sozlamalar (til, telefon)
+🤝 O'yinchi qidiryapmiz   ← lenta, e'lon berish, mening e'lonlarim (4.10)
+⚙️ Sozlamalar (til, telefon, "Odam kerak" xabarlari)
 🏟 Stadion egasiman   ← Owner bo'lmaganlarga ariza, Ownerlarga panel
 ```
 
@@ -455,6 +499,7 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 | Subscription       | Supporting   | Tarif, obuna muddati, `FeatureGate`                                    |
 | Marketing          | Supporting   | Kampaniyalar (yangi polya, chegirma), MK-qoidalari, opt-out            |
 | Search             | Supporting   | `VenueSearchPort`, normallashtirish, orientirlar katalogi, `SlotWatch` |
+| Lineup             | Supporting   | "O'yinchi qidiryapmiz" (4.10). Booking'dan faqat facade (bandlov snapshot'i, kesishish tekshiruvi) va event'lar (bandlov bekor bo'ldi) orqali foydalanadi |
 
 **Kontekstlar orasidagi qoidalar:**
 
@@ -474,6 +519,7 @@ Ko'p reklama bo'lsa, foydalanuvchi botni bloklaydi va unga bandlov xabarlari ham
 | Booking     | `Booking`       | TimeRange, PriceSnapshot, History          | State machine; TimeRange slot to'riga mos; boshlanishi kelajakda; ufq ichida |
 | StandingBooking | `StandingBooking` | Weekly slot, SkipLedger, History | State machine (4.4.2); skip limitlari (SB-6); hafta bandlovlari faqat `materializedUntil`gacha; bitta seriya + sana = bitta bandlov |
 | Block       | `Block`         | TimeRange, reason                          | Faol bandlov ustiga qo'yilmaydi                                              |
+| Lineup      | `Lineup`        | JoinRequest[], bandlov snapshot'i          | Bitta bandlov = bitta faol e'lon; qabul qilinganlar ≤ kerakli son; bitta o'yinchi = bitta faol so'rov; holat mashinasi (4.10) |
 | Review      | `Review`        | Ratings, OwnerReply                        | 1 booking = 1 review; booking `COMPLETED`                                    |
 
 **Value Object'lar:** `Money`, `TimeRange`, `PhoneNumber`, `GeoPoint`, `LocalTime`, `BusinessDate`, `Rating`, `BookingStatus`, `SlotSize`.
@@ -602,6 +648,8 @@ unique index: { pitchId: 1, slotStart: 1 }
 | `bookings`           | `_id`, `code` (qisqa, odam o'qiy oladigan), `pitchId`, `venueId`, `playerId?`, `guest{name,phone}?`, `source(BOT/MANUAL/WEB)`, `startAt`, `endAt`, `businessDate`, `price{amount,currency}`, `status`, `expiresAt?`, `rejectReason?(OWNER/SLOT_TAKEN)`, `cancelReason?`, `confirmedBy?`, `queueOrder` (so'rov kelgan vaqti), `history[]`, `seriesId?`, `skip?`, `version` | `pitchId+status+startAt` (navbatni topish); `playerId+startAt`; `venueId+businessDate`; `status+expiresAt`; `code` unique; `seriesId+businessDate` unique (partial) |
 | `slot_locks`         | `pitchId`, `slotStart` (1 soatlik to'r), `ownerType(BOOKING/BLOCK)`, `ownerRefId`. **Faqat `CONFIRMED` bandlovlar va bloklar**                                                                                                                                                                                                                                   | **`pitchId+slotStart` unique**                                                                                            |
 | `standing_bookings`  | `_id`, `code`, `pitchId`, `venueId`, `playerId?`, `guest{name,phone}?`, `source(PLAYER/OWNER)`, `dow`, `startTime`, `durationMin`, `startsOn`, `endsOn?`, `status`, `terminateReason?`, `materializedUntil`, `expiresAt?`, `confirmedBy?`, `history[]`, `version` | `pitchId+dow+status`; `playerId+status`; `status+materializedUntil`; `code` unique |
+| `lineups`            | `_id`, `code`, `bookingId`, `authorId`, `cityId`, `venueId`, `pitchId`, `startAt`, `endAt`, `businessDate`, `needed`, `level?`, `costPerPerson?`, `note?`, `status`, `requests[{userId, size, status, declineReason?, createdAt, decidedAt?, remindedAt?}]`, `history[]`, `version` | `code` unique; `bookingId` unique (partial: `OCHIQ`/`TO'LDI`); `cityId+status+startAt`; `authorId+status`; `requests.userId+requests.status` |
+| `lineup_alerts`      | `userId`, `cityId`, `enabled`, `sentToday{date, count}` | `userId` unique; `cityId+enabled` |
 | `blocks`             | `_id`, `pitchId`, `startAt`, `endAt`, `reason`, `createdBy`                                                                                                                                                                                                                                                                                                      | `pitchId+startAt`                                                                                                         |
 | `reviews`            | `_id`, `bookingId`, `venueId`, `pitchId`, `authorId`, `ratings{}`, `text`, `ownerReply?`, `reportsCount`, `status`                                                                                                                                                                                                                                               | `bookingId` unique; `venueId+createdAt`                                                                                   |
 | `condition_reports`  | `pitchId`, `authorId`, `text`, `tags[]`, `expiresAt`                                                                                                                                                                                                                                                                                                             | `expiresAt` TTL                                                                                                           |
@@ -636,6 +684,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | **7**       | Admin + Hardening        | Moderatsiya, statistika, rate limit, Sentry, backup, load test                                                                                                                                                    | Bot p95 < 1 s; xavfsizlik checklist'i                                                                                                                                                                                                     |
 | **8**       | REST API + OpenAPI       | Web uchun endpointlar, initData auth, contracts paketi                                                                                                                                                            | OpenAPI hujjati; e2e testlar                                                                                                                                                                                                              |
 | **8b**      | Doimiy bron (Q19)        | `StandingBooking`: domain + skip qoidalari → oldindan ochish va tranzaksion tasdiqlash → bot (so'rov, tasdiqlash, haftalik eslatma, uzaytirish, Owner ro'yxati) → REST endpointlari. Mini App ekranlari 9-bosqichda, alohida | Skip qoidalari unit testlangan; parallel tasdiqlashda seriya va bir martalik so'rov to'qnashsa aniq bittasi yutadi; job takror ishlasa dublikat bandlov yo'q; `pnpm verify` yashil |
+| **8c**      | O'yinchi qidiryapmiz (Q21) | L1: `Lineup` domain + saqlash + testlar → L2: bot, e'lon berish → L3: bot, lenta, qo'shilish, qabul/rad, chiqish → L4: ulashish havolasi, bandlov bekor bo'lganda yopish, eslatma, "Odam kerak" xabarlari, admin statistikasi → L5: REST. Mini App ekrani 9-bosqich branch'ida | Parallel qabulda joylar soni oshib ketmaydi (EC-L1); bandlov bekor bo'lsa e'lon yopiladi va qatnashchilarga xabar boradi; raqamlar faqat qabuldan keyin; xabar faqat yoqqanlarga; `pnpm verify` yashil |
 | **9** [v2]  | React Mini App           | Xarita, vizual jadval (kalendar)                                                                                                                                                                                  |                                                                                                                                                                                                                                           |
 | **10** [v2] | To'lovlar                | Depozit, qaytarish                                                                                                                                                                                                |                                                                                                                                                                                                                                           |
 
@@ -667,6 +716,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | Q16 | Ishga tushirishda premium                                       | ✅ **QAROR:** barcha Owner'larga 3 oy tekin ("Asoschi hamkor")                                                           |
 | Q17 | Orientirlar katalogi MVP'gami                                   | ✅ **QAROR (standart):** ha (VC-4b)                                                                                      |
 | Q19 | Doimiy bron (2026-11-22)                                        | ✅ **QAROR:** MVP, **barcha uchun tekin** (PREMIUM emas). Skip: ketma-ket ≤ 2, 8 haftada ≤ 3; narx har hafta o'sha paytdagi; ochish — Player so'rovi + Owner tasdig'i, Owner o'yinchi uchun (rad etish mumkin) yoki mehmon uchun; ixtiyoriy tugash sanasini Player qo'yadi va uzaytiradi; bo'shagan hafta hammaga ochiladi + `SlotWatch`; 24 soatlik eslatma faqat Player'ga, `📤 Do'stlarga yuborish` tugmasi bilan. Javob Owner/Staff'ga yuborilmaydi (spam/bloklash xavfi), u jadvalda ko'rinadi (4.4.2) |
+| Q21 | "O'yinchi qidiryapmiz" (2026-12-01) | ✅ **QAROR:** MVP, tekin. E'lonni faqat `CONFIRMED` bandlovi bor o'yinchi beradi (bandlovsiz e'lon — v2). Qo'shilish — so'rov + e'lon egasi qabul qiladi, raqamlar faqat qabuldan keyin almashinadi. Yangi e'lon haqida xabar **faqat "Odam kerak" xabarlarini yoqqanlarga** (standart o'chiq), hammaga tarqatilmaydi. Avval bot (`main` dan alohida branch), Mini App ekrani keyin 9-bosqichda (4.10) |
 
 ---
 
@@ -774,6 +824,28 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 | EC-SB11 | Jadval yoki narx o'zgardi, doimiy bron yangi jadvaldan tashqarida qoldi | EC-S2 ogohlantirishiga doimiy bronlar ham kiradi; Owner seriyani bekor qiladi yoki qoldiradi. Narx o'zgarsa SB-5 |
 | EC-SB12 | Maydon `MAINTENANCE`/`ARCHIVED` bo'ldi | EC-B9 ro'yxatiga seriyalar ham kiradi; arxivlansa seriyalar Owner sababi bilan bekor qilinadi |
 
+### 12.2b O'yinchi qidiryapmiz (L)
+
+| ID     | Holat | Kutilgan xatti-harakat |
+| ------ | ----- | ---------------------- |
+| EC-L1  | Oxirgi bitta joyga ikki so'rov bir vaqtda qabul qilindi (egasi ikki marta bosdi yoki ikki qurilmadan) | Optimistic locking: aniq bittasi qabul bo'ladi, ikkinchisi `RAD (joy qolmadi)`; egasiga "Joy qolmadi" deyiladi |
+| EC-L2  | Qo'shiluvchi so'rovni qaytarib olgan paytda egasi uni qabul qildi | Birinchi yozilgan yutadi, ikkinchi tomonga haqiqiy holat ko'rsatiladi (EC-B5 kabi) |
+| EC-L3  | E'lon `TO'LDI` yoki yopilgandan keyin eski xabardagi `✋ Qo'shilaman` bosildi | So'rov yaratilmaydi: "Bu e'londa joy qolmadi" / "E'lon yopilgan" + lenta tugmasi (EC-T3) |
+| EC-L4  | Bandlov bekor qilindi (Player, Owner, admin), e'londa qabul qilinganlar bor | E'lon `BEKOR`, qabul qilinganlarga va kutayotganlarga xabar: "«X», 20:00 — o'yin bekor qilindi" |
+| EC-L5  | Qo'shiluvchining shu vaqtga boshqa bandlovi yoki qabul qilingan e'loni bor | So'rov yaratilmaydi, kesishgan o'yin ko'rsatiladi (EC-B6 kabi) |
+| EC-L6  | Qabul qilingandan keyin qo'shiluvchi shu vaqtga o'zi maydon bandlamoqchi | Booking moduli Lineup'ni bilmaydi, bandlash ruxsat etiladi. O'yinchi "Mening e'lonlarim"da ikkala o'yinni ko'radi. Taqiq v2 da ko'rib chiqiladi |
+| EC-L7  | O'yinga 30 daqiqadan kam qolganda e'lon berish yoki qo'shilish | Ruxsat berilmaydi: "O'yinga oz qoldi, egasiga o'zingiz qo'ng'iroq qiling" (e'lon berishda — LU-1) |
+| EC-L8  | E'lon egasi o'z e'loniga qo'shilmoqchi (havola orqali) | Qo'shilish tugmasi o'rniga boshqaruv ko'rinishi ochiladi (`Ishtirokchilar`, `Tahrirlash`, `Yopish`) |
+| EC-L9  | Ulashish havolasini botda hali yo'q odam bosdi | `/start lu_<kod>` → til/shahar onboarding'i → e'lon kartochkasi. Qo'shilishda telefon so'raladi (LU-5) |
+| EC-L10 | Havola boshqa shahardagi e'longa olib keldi | Kartochka baribir ochiladi va qo'shilish mumkin (shahar faqat lenta va xabarlar uchun filtr) |
+| EC-L11 | Egasi kerakli sonni qabul qilinganlardan kamroqqa tushirmoqchi | Ruxsat berilmaydi: "3 kishi qabul qilingan, kamida 3 bo'lishi kerak" |
+| EC-L12 | Qo'shiluvchi "3 kishimiz" dedi, lekin 2 ta joy qolgan | Faqat qolgan joyga sig'adigan tugmalar ko'rsatiladi. Qabul paytida joy kamaygan bo'lsa — EC-L1 dagidek `RAD (joy qolmadi)` |
+| EC-L13 | Bir o'yinchi so'rov yuborib, qaytarib olib, qayta yuboryapti (spam) | Qaytarib olingan so'rovdan keyin shu e'longa yana ko'pi bilan 1 marta so'rov yuborish mumkin; rad etilgan yoki chiqarilgandan keyin — yo'q (LU-7) |
+| EC-L14 | E'lon egasi yoki qo'shiluvchi bloklandi | Egasi — e'lonlari `BEKOR` (EC-L4); qo'shiluvchi — so'rovlari bekor, egasiga "o'yinchi chiqdi" xabari (LU-14) |
+| EC-L15 | Doimiy bronning haftasi uchun e'lon berilgan, o'yinchi shu haftani skip qildi | Hafta bandlovi bekor bo'ladi → EC-L4 |
+| EC-L16 | "Odam kerak" xabari yoqilgan, kuniga 5 tadan ko'p e'lon ochildi | 6-chisidan boshlab xabar yuborilmaydi, e'lonlar lentada ko'rinadi (LU-13) |
+| EC-L17 | Izohda telefon raqami, havola yoki so'kinish | Saqlanmaydi, qayta yozish so'raladi (LU-3, EC-R5 filtri) |
+
 ### 12.3 Telegram (T)
 
 | ID     | Holat                                                           | Kutilgan xatti-harakat                                                                               |
@@ -832,7 +904,7 @@ Har bosqich oxirida: kod + testlar → siz tekshirasiz → tasdiqlaysiz → keyi
 - Onlayn to'lov va pulni qaytarish
 - React web-app / Mini App (faqat API tayyorgarligi qilinadi)
 - Doimiy bron qo'shimchalari: pauza ("2 hafta ta'tildaman"), seriyani boshqa o'yinchiga (sardorga) o'tkazish, haftada bir necha kun bitta seriyada, 2 haftada bir, seriya uchun depozit/chegirma, Owner uchun seriyalar statistikasi
-- Jamoa yig'ish / "o'yinchi qidiryapmiz" funksiyasi
+- "O'yinchi qidiryapmiz" qo'shimchalari (4.10 asosiy qismi MVP'da): bandlovsiz e'lon ("maydon yo'q, avval odam yig'amiz"), to'liq jamoa yig'ish va jamoalar, e'londan chiqib ketishning reputatsiyaga ta'siri, qo'shiluvchi uchun kesishgan bandlovni taqiqlash (EC-L6)
 - Turnirlar
 - Push/SMS xabarnomalar (faqat Telegram)
 - Owner uchun moliyaviy hisobotlar (premium statistikadan tashqari)
