@@ -13,6 +13,7 @@ import { TelegramMessenger } from '../../../../platform/telegram/telegram-messen
 import type { Booking } from '../../../booking/index.js';
 import { type Actor, CatalogQueries } from '../../../catalog/index.js';
 import { IdentityQueries } from '../../../identity/index.js';
+import { LineupNotifier } from '../../../lineup/index.js';
 import { ModerationService } from '../../application/moderation.service.js';
 import { adminText, affectedMessages } from './admin.messages.js';
 
@@ -37,6 +38,7 @@ export class AdminModerationBotFeature implements BotFeature {
     private readonly catalog: CatalogQueries,
     private readonly identity: IdentityQueries,
     private readonly messenger: TelegramMessenger,
+    private readonly lineupNotifier: LineupNotifier,
   ) {}
 
   register(bot: Composer<BotContext>): void {
@@ -60,8 +62,12 @@ export class AdminModerationBotFeature implements BotFeature {
       if (!ref) return void (await ctx.reply(adminText.usageBlockUser));
       const r = await this.moderation.blockUser(ref, reason || adminText.defaultReason);
       if (!r.ok) return void (await ctx.reply(this.errorText(r.error)));
-      for (const b of r.value) await this.notifyOwner(b);
-      await ctx.reply(adminText.userBlocked(r.value.length));
+      for (const b of r.value.bookings) await this.notifyOwner(b);
+      // EC-L14: bekor bo'lgan e'lonlar qatnashchilariga, chiqarilgan o'yinchi — e'lon egasiga
+      for (const change of r.value.lineups)
+        if (change.lineup.status === 'CANCELLED') await this.lineupNotifier.notifyCancelled(change);
+        else await this.lineupNotifier.notifyChanges(change, null);
+      await ctx.reply(adminText.userBlocked(r.value.bookings.length));
     });
 
     admin.command('unblockuser', async (ctx) => {

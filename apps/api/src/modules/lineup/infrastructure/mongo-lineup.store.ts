@@ -181,6 +181,39 @@ export class MongoLineupStore extends LineupStore implements OnModuleInit {
     return docs.map((d) => toLineup(d) as Lineup);
   }
 
+  async listActive(limit: number): Promise<Lineup[]> {
+    const docs = await this.model
+      .find({ status: { $in: ACTIVE } })
+      .sort({ startAt: 1 })
+      .limit(limit)
+      .lean<LineupDocument[]>()
+      .exec();
+    return docs.map((d) => toLineup(d) as Lineup);
+  }
+
+  async listWithStalePending(before: Date, limit: number): Promise<Lineup[]> {
+    const docs = await this.model
+      .find({
+        status: 'OPEN',
+        requests: {
+          $elemMatch: { status: 'PENDING', createdAt: { $lte: before }, remindedAt: null },
+        },
+      })
+      .limit(limit)
+      .lean<LineupDocument[]>()
+      .exec();
+    return docs.map((d) => toLineup(d) as Lineup);
+  }
+
+  async listCreatedSince(since: Date): Promise<Lineup[]> {
+    const docs = await this.model
+      .find({ createdAt: { $gte: since } })
+      .limit(5_000)
+      .lean<LineupDocument[]>()
+      .exec();
+    return docs.map((d) => toLineup(d) as Lineup);
+  }
+
   async save(lineup: Lineup): Promise<void> {
     try {
       await saveVersioned(

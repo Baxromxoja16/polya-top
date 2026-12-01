@@ -29,6 +29,7 @@ export const identityMessages = defineMessages(
     btnName: "✏️ Ismni o'zgartirish",
     btnMarketingOff: "🔕 Yangiliklar va aksiyalarni o'chirish",
     btnMarketingOn: '🔔 Yangiliklar va aksiyalarni yoqish',
+    btnLineupAlerts: '🤝 "Odam kerak" xabarlari',
     marketingOff: "🔕 Yangiliklar va aksiyalar o'chirildi. Bandlov xabarlari kelaveradi.",
     marketingOn: '🔔 Yangiliklar va aksiyalar yoqildi',
 
@@ -75,6 +76,7 @@ export const identityMessages = defineMessages(
     btnName: '✏️ Изменить имя',
     btnMarketingOff: '🔕 Отключить новости и акции',
     btnMarketingOn: '🔔 Включить новости и акции',
+    btnLineupAlerts: '🤝 Уведомления «Нужны игроки»',
     marketingOff: '🔕 Новости и акции отключены. Уведомления о бронях будут приходить.',
     marketingOn: '🔔 Новости и акции включены',
 

@@ -40,6 +40,16 @@ export const MAX_PENDING_PER_USER = 3;
 const CUTOFF_MS = CUTOFF_MINUTES * 60_000;
 /** Parallel o'zgarishda (EC-L1) qayta o'qib urinish */
 const RETRIES = 5;
+/** LU-8: shuncha javobsiz turgan so'rov uchun e'lon egasiga eslatma */
+const REMIND_AFTER_MS = 2 * 3_600_000;
+
+export interface LineupStats {
+  lineups: number;
+  requests: number;
+  accepted: number;
+  /** Kerakli odam to'liq yig'ilgan e'lonlar ulushi, % */
+  filledPct: number;
+}
 
 export type OpenError =
   | 'NOT_ELIGIBLE'
@@ -317,6 +327,51 @@ export class LineupService {
       if (r.ok) result.push(r.value);
     }
     return result;
+  }
+
+  /**
+   * EC-L4, EC-L15: bandlovi endi `CONFIRMED` bo'lmagan faol e'lonlar `BEKOR` (holatdan aniqlanadi,
+   * ADR-0006 — Booking Lineup'ni bilmaydi; bandlovni qaysi yo'l bilan bekor qilinganidan qat'i nazar).
+   */
+  async reconcileBookings(limit = 500): Promise<LineupChange[]> {
+    const result: LineupChange[] = [];
+    for (const lineup of await this.store.listActive(limit)) {
+      const booking = await this.bookingQueries.byId(lineup.bookingId);
+      if (booking?.status === 'CONFIRMED') continue;
+      const r = await this.cancelForBooking(lineup.bookingId, 'BOOKING_INACTIVE');
+      if (r) result.push(r);
+    }
+    return result;
+  }
+
+  /** LU-8: 2 soat javobsiz so'rovlar — e'lon egasiga bir marta eslatma (atomik: versiya bilan) */
+  async dueReminders(limit = 100): Promise<{ lineup: Lineup; request: JoinRequest }[]> {
+    const before = new Date(this.clock.now().getTime() - REMIND_AFTER_MS);
+    const result: { lineup: Lineup; request: JoinRequest }[] = [];
+    for (const lineup of await this.store.listWithStalePending(before, limit)) {
+      const stale = lineup.pending.filter((p) => p.createdAt <= before && !p.remindedAt);
+      const r = await this.mutate(lineup.id, (l, now) => {
+        for (const p of stale)
+          if (l.activeRequestOf(p.userId)?.status === 'PENDING') l.markReminded(p.userId, now);
+        return l.pending.filter((p) => p.remindedAt?.getTime() === now.getTime());
+      });
+      if (r.ok)
+        for (const request of r.value.changed) result.push({ lineup: r.value.lineup, request });
+    }
+    return result;
+  }
+
+  /** LU-14, AD-4 */
+  async stats(since: Date): Promise<LineupStats> {
+    const lineups = await this.store.listCreatedSince(since);
+    const requests = lineups.flatMap((l) => l.requests);
+    const filled = lineups.filter((l) => l.acceptedCount >= l.needed).length;
+    return {
+      lineups: lineups.length,
+      requests: requests.length,
+      accepted: requests.filter((r) => ['ACCEPTED', 'LEFT', 'REMOVED'].includes(r.status)).length,
+      filledPct: lineups.length ? Math.round((filled / lineups.length) * 100) : 0,
+    };
   }
 
   /** EC-L5: shu vaqtga tasdiqlangan bandlovi yoki qabul qilingan boshqa e'loni bor */

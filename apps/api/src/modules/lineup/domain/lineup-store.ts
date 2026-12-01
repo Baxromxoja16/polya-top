@@ -33,6 +33,22 @@ export abstract class LineupStore {
   abstract countPendingOf(userId: string): Promise<number>;
   /** Fon jarayoni: boshlangan (EXPIRED) yoki kutilayotgan so'rovlari muddati o'tgan e'lonlar */
   abstract listDue(now: Date, joinCutoff: Date, limit: number): Promise<Lineup[]>;
+  /** EC-L4: bandlovi bekor bo'lganini tekshirish uchun barcha faol e'lonlar */
+  abstract listActive(limit: number): Promise<Lineup[]>;
+  /** LU-8: `before` dan oldin kelgan, eslatma yuborilmagan kutilayotgan so'rovi bor e'lonlar */
+  abstract listWithStalePending(before: Date, limit: number): Promise<Lineup[]>;
+  /** LU-14: statistika uchun `since` dan keyin ochilganlar */
+  abstract listCreatedSince(since: Date): Promise<Lineup[]>;
   /** Yangi e'lon: bandlovda faol e'lon bo'lsa `DuplicateLineupError` */
   abstract save(lineup: Lineup): Promise<void>;
+}
+
+/** LU-13: "Odam kerak" xabarlari obunasi (standart — o'chiq) */
+export abstract class LineupAlertStore {
+  abstract isEnabled(userId: string): Promise<boolean>;
+  abstract setEnabled(userId: string, cityId: string | null, enabled: boolean): Promise<void>;
+  /** Shahardagi obunachilar */
+  abstract subscribers(cityId: string): Promise<string[]>;
+  /** Kunlik limit: atomik ravishda +1; limitga yetgan bo'lsa `false` (EC-L16) */
+  abstract claimDaily(userId: string, date: string, max: number): Promise<boolean>;
 }

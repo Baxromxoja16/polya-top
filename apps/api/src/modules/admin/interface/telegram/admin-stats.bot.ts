@@ -29,6 +29,7 @@ export function statsText(s: PlatformStats): string {
     '',
     line('📅 24 soat', s.today),
     line('🗓 7 kun', s.week),
+    `🤝 E'lonlar (7 kun): ${s.lineups.lineups} · so'rov ${s.lineups.requests} · ✅ qabul ${s.lineups.accepted} · to'lgan ${s.lineups.filledPct}%`,
   ].join('\n');
 }
 

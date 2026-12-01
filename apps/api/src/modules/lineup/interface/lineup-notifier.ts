@@ -6,6 +6,7 @@ import { BookingService, formatRange, formatSum, isUnreliable } from '../../book
 import { CatalogQueries, type PitchContext } from '../../catalog/index.js';
 import { IdentityQueries, type UserContactView } from '../../identity/index.js';
 import type { LineupChange } from '../application/lineup.service.js';
+import { LineupAlertsService } from '../application/lineup-alerts.service.js';
 import type { JoinRequest, Lineup } from '../domain/lineup.js';
 import { type CardView, lineupMessages } from './telegram/lineup.messages.js';
 
@@ -27,6 +28,7 @@ export class LineupNotifier {
     private readonly identity: IdentityQueries,
     private readonly bookings: BookingService,
     private readonly messenger: TelegramMessenger,
+    private readonly alerts: LineupAlertsService,
   ) {}
 
   context(lineup: Lineup): Promise<PitchContext | null> {
@@ -191,6 +193,48 @@ export class LineupNotifier {
         }),
       );
     }
+  }
+
+  /** LU-8: 2 soat javobsiz so'rov — e'lon egasiga qaror tugmalari bilan */
+  async remindAuthor(lineup: Lineup, request: JoinRequest): Promise<void> {
+    const [author, joiner, c] = await Promise.all([
+      this.identity.contactOf(lineup.authorId),
+      this.identity.contactOf(request.userId),
+      this.context(lineup),
+    ]);
+    if (!author || !joiner || !c) return;
+    const name = joiner.displayName ?? '—';
+    await this.send(
+      author,
+      lineupMessages[author.language].toAuthorReminder({
+        name,
+        venue: c.venue.name,
+        when: formatRange(lineup.range, c.timeZone, author.language),
+      }),
+      requestKeyboard(author.language, lineup.id, request.userId, name),
+    );
+  }
+
+  /** LU-13: yangi e'lon — "Odam kerak"ni yoqqanlarga. @returns yuborilganlar soni */
+  async sendAlerts(lineup: Lineup): Promise<number> {
+    const c = await this.context(lineup);
+    if (!c) return 0;
+    let sent = 0;
+    for (const userId of await this.alerts.recipients(lineup, c.timeZone)) {
+      const user = await this.identity.contactOf(userId);
+      if (!user) continue;
+      const t = lineupMessages[user.language];
+      await this.send(
+        user,
+        t.alert(await this.card(lineup, user.language, c)),
+        new InlineKeyboard()
+          .text(t.btnJoin, `lu:j:${lineup.id}`)
+          .row()
+          .text(t.btnAlertsOff, 'lu:al:x'),
+      );
+      sent++;
+    }
+    return sent;
   }
 
   private async send(to: UserContactView, text: string, kb?: InlineKeyboard): Promise<void> {

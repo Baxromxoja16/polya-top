@@ -177,7 +177,14 @@ describe('Identity bot (e2e): TZ ID-1…ID-6', () => {
     it('shows settings with phone and language', async () => {
       const out = await sim(2002).send('⚙️ Sozlamalar');
       expect(texts(out)[0]).toContain('📱 Telefon: +998 90 123 45 67');
-      expect(buttons(out)).toEqual(['id:lang', 'id:phone', 'id:name', 'id:city', 'id:mkt:off:s']);
+      expect(buttons(out)).toEqual([
+        'id:lang',
+        'id:phone',
+        'id:name',
+        'id:city',
+        'id:mkt:off:s',
+        'lu:al:s', // TZ LU-13
+      ]);
     });
 
     it('MK-4: marketing can be turned off and on again from settings', async () => {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '@polya/shared-kernel';
 import { type Composer, InlineKeyboard, Keyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
@@ -20,6 +20,7 @@ import {
   type LineupActor,
   LineupService,
 } from '../../application/lineup.service.js';
+import { LineupAlertsService } from '../../application/lineup-alerts.service.js';
 import {
   COST_MAX,
   LINEUP_LEVELS,
@@ -77,6 +78,8 @@ export function parseCost(input: string): number | null {
 @Injectable()
 @TelegramFeature(FeatureOrder.MODULE + 20)
 export class LineupBotFeature implements BotFeature {
+  readonly #logger = new Logger(LineupBotFeature.name);
+
   constructor(
     private readonly lineups: LineupService,
     private readonly notifier: LineupNotifier,
@@ -84,6 +87,7 @@ export class LineupBotFeature implements BotFeature {
     private readonly geography: GeographyQueries,
     private readonly phoneGate: PhoneGate,
     private readonly clock: Clock,
+    private readonly alerts: LineupAlertsService,
   ) {
     phoneGate.onVerified(JOIN, (ctx, data) => this.askSize(ctx, data.lineupId as string));
   }
@@ -176,7 +180,9 @@ export class LineupBotFeature implements BotFeature {
       .text(mark('a', t.rangeAll), 'lu:f:a:0')
       .row()
       .text(t.btnNew, 'lu:new')
-      .text(t.btnMine, 'lu:mine');
+      .text(t.btnMine, 'lu:mine')
+      .row()
+      .text(t.btnAlerts(await this.alerts.isEnabled(ctx.currentUser?.id ?? '')), 'lu:al:s');
     const text = items.length ? `${t.feedTitle(total)}\n\n${lines.join('\n')}` : t.feedEmpty;
     if (ctx.callbackQuery) await showMessage(ctx, text, kb);
     else await ctx.reply(text, { reply_markup: kb });
@@ -402,6 +408,10 @@ export class LineupBotFeature implements BotFeature {
           .row()
           .text(t.btnManage, `lu:m:${r.value.id}`),
       );
+      // LU-13: obunachilarga — javobni kechiktirmaslik uchun fonda (xabarnoma — yon ta'sir)
+      void this.notifier
+        .sendAlerts(r.value)
+        .catch((err: unknown) => this.#logger.warn({ err }, 'Lineup alerts failed'));
     });
   }
 
@@ -497,6 +507,36 @@ export class LineupBotFeature implements BotFeature {
     bot.callbackQuery('lu:mine', async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.mine(ctx);
+    });
+
+    // LU-13: "Odam kerak" xabarlari — lenta, sozlamalar (`lu:al:s`) va xabarning o'zidan
+    // `x` — xabarning o'zidagi "🔕 O'chirish": kartochka qoladi, faqat tugmalar olinadi
+    bot.callbackQuery('lu:al:x', async (ctx) => {
+      const userId = ctx.currentUser?.id;
+      if (userId) await this.alerts.setEnabled(userId, null, false);
+      await ctx.answerCallbackQuery({ text: lineupMessages[ctx.lang].alertsOff, show_alert: true });
+      await ctx.editMessageReplyMarkup().catch(() => undefined);
+    });
+    bot.callbackQuery(/^lu:al:(s|on|off)$/, async (ctx) => {
+      const userId = ctx.currentUser?.id;
+      if (!userId) return void (await ctx.answerCallbackQuery());
+      const t = lineupMessages[ctx.lang];
+      const action = ctx.match[1];
+      if (action === 's') await ctx.answerCallbackQuery();
+      else {
+        const city = await this.cityOf(ctx);
+        await this.alerts.setEnabled(userId, city?.id ?? null, action === 'on');
+        await ctx.answerCallbackQuery({ text: action === 'on' ? t.alertsOn : t.alertsOff });
+      }
+      const on = await this.alerts.isEnabled(userId);
+      await showMessage(
+        ctx,
+        t.alertsScreen(on),
+        new InlineKeyboard()
+          .text(on ? t.btnAlertsDisable : t.btnAlertsOn, on ? 'lu:al:off' : 'lu:al:on')
+          .row()
+          .text(t.btnFeed, 'lu:f:a:0'),
+      );
     });
     bot.callbackQuery(new RegExp(`^lu:m:${ID}$`), async (ctx) => {
       await ctx.answerCallbackQuery();

@@ -3,6 +3,7 @@ import { Clock } from '@polya/shared-kernel';
 import { BookingQueries } from '../../booking/index.js';
 import { CatalogQueries } from '../../catalog/index.js';
 import { type UserCounts, UserStatistics } from '../../identity/index.js';
+import { LineupService, type LineupStats } from '../../lineup/index.js';
 
 export interface BookingFunnel {
   requests: number;
@@ -20,6 +21,8 @@ export interface PlatformStats {
   venues: Partial<Record<string, number>>;
   today: BookingFunnel;
   week: BookingFunnel;
+  /** TZ LU-14: oxirgi 7 kundagi "O'yinchi qidiryapmiz" e'lonlari */
+  lineups: LineupStats;
 }
 
 const sum = (c: Partial<Record<string, number>>, keys: string[]) =>
@@ -33,19 +36,21 @@ export class StatisticsService {
     private readonly catalog: CatalogQueries,
     private readonly bookings: BookingQueries,
     private readonly clock: Clock,
+    private readonly lineups: LineupService,
   ) {}
 
   async snapshot(): Promise<PlatformStats> {
     const now = this.clock.now().getTime();
     const dayAgo = new Date(now - 86_400_000);
     const weekAgo = new Date(now - 7 * 86_400_000);
-    const [users, venues, today, week] = await Promise.all([
+    const [users, venues, today, week, lineups] = await Promise.all([
       this.users.counts(weekAgo),
       this.catalog.venueCounts(),
       this.bookings.countsSince(dayAgo),
       this.bookings.countsSince(weekAgo),
+      this.lineups.stats(weekAgo),
     ]);
-    return { users, venues, today: funnel(today), week: funnel(week) };
+    return { users, venues, today: funnel(today), week: funnel(week), lineups };
   }
 }
 

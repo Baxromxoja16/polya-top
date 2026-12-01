@@ -14,6 +14,7 @@ import {
   SetUserBlockedUseCase,
   type UserContactView,
 } from '../../identity/index.js';
+import { type LineupChange, LineupService } from '../../lineup/index.js';
 
 const FAR_FUTURE_MS = 400 * 86_400_000;
 
@@ -33,6 +34,7 @@ export class ModerationService {
     private readonly clock: Clock,
     private readonly identity: IdentityQueries,
     private readonly grantRole: GrantRoleUseCase,
+    private readonly lineups: LineupService,
   ) {}
 
   /** EC-T10: Owner akkaunti yo'qolgan — egalik boshqa akkauntga (OWNER roli bilan) */
@@ -56,11 +58,16 @@ export class ModerationService {
     return ok({ venueName: moved.venue.name, previousOwnerId: moved.previousOwnerId, newOwner });
   }
 
-  /** EC-B11: bandlovlar avtomatik bekor qilinadi */
-  async blockUser(ref: string, reason: string): Promise<Result<Booking[], BlockUserError>> {
+  /** EC-B11: bandlovlar avtomatik bekor qilinadi; LU-14, EC-L14: e'lonlari bekor, so'rovlari olinadi */
+  async blockUser(
+    ref: string,
+    reason: string,
+  ): Promise<Result<{ bookings: Booking[]; lineups: LineupChange[] }, BlockUserError>> {
     const r = await this.users.execute({ ref, blocked: true });
     if (!r.ok) return r;
-    return ok(await this.bookings.cancelForBlockedPlayer(r.value.userId, reason));
+    const bookings = await this.bookings.cancelForBlockedPlayer(r.value.userId, reason);
+    const lineups = await this.lineups.dropUser(r.value.userId);
+    return ok({ bookings, lineups });
   }
 
   async unblockUser(ref: string): Promise<Result<void, BlockUserError>> {

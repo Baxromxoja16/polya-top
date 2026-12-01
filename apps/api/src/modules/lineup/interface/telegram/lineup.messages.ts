@@ -166,6 +166,21 @@ export const lineupMessages = defineMessages(
     btnFeedShort: "🤝 Boshqa e'lonlar",
     shareText: (p: { needed: number; venue: string; when: string }) =>
       `🤝 ${p.when}, «${p.venue}» — ${p.needed} ta o'yinchi kerak! Qo'shilish:`,
+
+    // LU-8: e'lon egasiga eslatma
+    toAuthorReminder: (p: { name: string; venue: string; when: string }) =>
+      `⏰ ${p.name} 2 soatdan beri javob kutyapti\n🏟 ${p.venue} · 🕒 ${p.when}\n\nQabul qilasizmi?`,
+
+    // LU-13: "Odam kerak" xabarlari
+    alert: (card: string) => `🔔 Yangi e'lon — odam kerak!\n\n${card}`,
+    btnAlertsOff: "🔕 Bunday xabarlarni o'chirish",
+    alertsScreen: (on: boolean) =>
+      `🔔 "Odam kerak" xabarlari: ${on ? 'yoqilgan ✅' : "o'chirilgan"}\n\nYoqsangiz, shahringizda kimgadir o'yinchi kerak bo'lganda xabar olasiz (08:00–22:00, kuniga ko'pi bilan 5 ta).`,
+    btnAlertsOn: '🔔 Yoqish',
+    btnAlertsDisable: "🔕 O'chirish",
+    btnAlerts: (on: boolean) => `${on ? '🔔' : '🔕'} "Odam kerak" xabarlari`,
+    alertsOn: "🔔 Yoqildi. Yangi e'lonlar haqida xabar beramiz.",
+    alertsOff: "🔕 O'chirildi. Sozlamalarda qayta yoqish mumkin.",
   },
   {
     feedTitle: (total) => `🤝 Ищем игроков — объявлений: ${total}`,
@@ -289,6 +304,19 @@ export const lineupMessages = defineMessages(
       `🚪 ${p.name} вышел из игры. Свободно мест: ${p.left}. Объявление снова открыто.`,
     btnFeedShort: '🤝 Другие объявления',
     shareText: (p) => `🤝 ${p.when}, «${p.venue}» — нужно игроков: ${p.needed}! Присоединяйтесь:`,
+
+    toAuthorReminder: (p) =>
+      `⏰ ${p.name} ждёт ответа уже 2 часа\n🏟 ${p.venue} · 🕒 ${p.when}\n\nПримете?`,
+
+    alert: (card) => `🔔 Новое объявление — нужны игроки!\n\n${card}`,
+    btnAlertsOff: '🔕 Отключить такие сообщения',
+    alertsScreen: (on) =>
+      `🔔 Уведомления «Нужны игроки»: ${on ? 'включены ✅' : 'выключены'}\n\nЕсли включить, вы будете получать сообщения, когда в вашем городе ищут игроков (08:00–22:00, не больше 5 в день).`,
+    btnAlertsOn: '🔔 Включить',
+    btnAlertsDisable: '🔕 Выключить',
+    btnAlerts: (on) => `${on ? '🔔' : '🔕'} Уведомления «Нужны игроки»`,
+    alertsOn: '🔔 Включено. Будем сообщать о новых объявлениях.',
+    alertsOff: '🔕 Выключено. Включить снова можно в настройках.',
   },
 );
 

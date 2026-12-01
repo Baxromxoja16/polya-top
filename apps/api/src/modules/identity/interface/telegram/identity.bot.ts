@@ -251,7 +251,10 @@ export class IdentityBotFeature implements BotFeature {
           .text(
             optOut ? m.btnMarketingOn : m.btnMarketingOff,
             optOut ? 'id:mkt:on:s' : 'id:mkt:off:s',
-          ),
+          )
+          .row()
+          // TZ LU-13: Lineup moduli tutadi (Identity unga bog'lanmaydi — faqat callback)
+          .text(m.btnLineupAlerts, 'lu:al:s'),
       },
     );
   }
