@@ -17,7 +17,12 @@ import {
 } from '../../../../platform/telegram/main-menu.js';
 import { TelegramMessenger } from '../../../../platform/telegram/telegram-messenger.js';
 import { showMessage } from '../../../../platform/telegram/ui.js';
-import { IdentityQueries } from '../../../identity/index.js';
+import {
+  IdentityQueries,
+  OwnerApplicationFacade,
+  type OwnerApplicationSettlement,
+  PhoneGate,
+} from '../../../identity/index.js';
 import {
   InvalidOpeningHoursError,
   OpeningHours,
@@ -32,6 +37,8 @@ import { catalogMessages, formatSum } from './catalog.messages.js';
 import { actorOf } from './telegram-actor.js';
 
 const ONB = 'catalog.onb';
+/** PhoneGate davomi: raqam olingach ariza ustasi boshlanadi */
+const APPLY = 'catalog.owner.apply';
 type Step = 'name' | 'landmark' | 'hours' | 'customHours' | 'price';
 
 interface Draft {
@@ -54,7 +61,9 @@ const PREMIUM_USAGE = 'Foydalanish: /premium <slug> [kun]\nMasalan: /premium olm
 
 /**
  * TZ VC-1, VC-2: Owner paneli va stadion qo'shish (nom → orientir → ish vaqti → narx).
- * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" ni Identity (ariza) ushlaydi — bu feature undan keyin.
+ * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" — xuddi shu 4 qadamli usta, natijasi Owner arizasi:
+ * admin BITTA kartochkani tasdiqlaydi — stadion ochiladi va OWNER roli beriladi.
+ * Faqat xodimlar (STAFF) uchun shu tugmani StaffBotFeature oldinroq ushlaydi.
  */
 @Injectable()
 @TelegramFeature(FeatureOrder.MODULE + 10)
@@ -66,11 +75,20 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     private readonly identity: IdentityQueries,
     private readonly messenger: TelegramMessenger,
     private readonly features: FeatureGate,
-  ) {}
+    private readonly applications: OwnerApplicationFacade,
+    private readonly phoneGate: PhoneGate,
+  ) {
+    phoneGate.onVerified(APPLY, (ctx) => this.beginApplication(ctx));
+  }
 
   register(bot: Composer<BotContext>): void {
     const owner = bot.filter((ctx) => hasRole(ctx, 'OWNER'));
-    owner.hears(menuLabels('owner'), (ctx) => this.showPanel(ctx));
+    // Ustani Owner ham, ariza beruvchi ham o'tadi (faqat xodim — yo'q: u ariza bermaydi)
+    const wizard = bot.filter((ctx) => hasRole(ctx, 'OWNER') || !hasRole(ctx, 'STAFF'));
+    bot.hears(menuLabels('owner'), async (ctx) => {
+      if (hasRole(ctx, 'OWNER')) return this.showPanel(ctx);
+      await this.startApplication(ctx);
+    });
     owner.callbackQuery('cat:panel', async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.showPanel(ctx);
@@ -78,42 +96,32 @@ export class OwnerOnboardingBotFeature implements BotFeature {
 
     owner.callbackQuery('cat:new', async (ctx) => {
       await ctx.answerCallbackQuery();
-      const draft = this.draft(ctx);
-      if (draft.name) {
-        const m = catalogMessages[ctx.lang];
-        await ctx.reply(m.resumeDraft(draft.name), {
-          reply_markup: new InlineKeyboard()
-            .text(m.btnResume, 'cat:onb:resume')
-            .text(m.btnRestart, 'cat:onb:restart'),
-        });
-        return;
-      }
-      await this.ask(ctx, 'name');
+      await this.startWizard(ctx);
     });
-    owner.callbackQuery('cat:onb:resume', async (ctx) => {
+    wizard.callbackQuery('cat:onb:resume', async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.ask(ctx, this.draft(ctx).step ?? 'name');
     });
-    owner.callbackQuery('cat:onb:restart', async (ctx) => {
+    wizard.callbackQuery('cat:onb:restart', async (ctx) => {
       await ctx.answerCallbackQuery();
       this.saveDraft(ctx, {});
       await this.ask(ctx, 'name');
     });
 
-    owner.callbackQuery(/^cat:onb:h:(\d{1,2}):(\d{1,2})$/, async (ctx) => {
+    wizard.callbackQuery(/^cat:onb:h:(\d{1,2}):(\d{1,2})$/, async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.acceptHours(ctx, OpeningHours.of(Number(ctx.match[1]), Number(ctx.match[2])));
     });
-    owner.callbackQuery('cat:onb:h:other', async (ctx) => {
+    wizard.callbackQuery('cat:onb:h:other', async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.ask(ctx, 'customHours');
     });
-    owner.callbackQuery(/^cat:onb:p:(\d+)$/, async (ctx) => {
+    wizard.callbackQuery(/^cat:onb:p:(\d+)$/, async (ctx) => {
       await ctx.answerCallbackQuery();
       await this.submit(ctx, Number(ctx.match[1]));
     });
 
-    owner.on('message:text', async (ctx, next) => {
+    wizard.on('message:text', async (ctx, next) => {
       if (ctx.session.awaiting?.kind !== ONB || isMainMenuLabel(ctx.message.text)) return next();
       await this.onText(ctx, ctx.message.text);
     });
@@ -148,23 +156,33 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     });
     admin.callbackQuery(/^cat:(ok|no):([0-9a-f]{24})$/, async (ctx) => {
       const id = ctx.match[2] as VenueId;
+      let venue: Venue;
       try {
-        const venue =
+        venue =
           ctx.match[1] === 'ok'
             ? await this.manage.approve(actorOf(ctx), id)
             : await this.manage.reject(actorOf(ctx), id, null);
-        await ctx.answerCallbackQuery();
-        const verdict = venue.isPublic ? '✅ Tasdiqlandi' : '❌ Rad etildi';
-        await ctx.editMessageText(
-          `${ctx.callbackQuery.message?.text ?? ''}\n\n${verdict} — ${ctx.from.first_name}`,
-        );
-        await this.notifyOwner(venue);
       } catch {
         await ctx.answerCallbackQuery({
           text: "Allaqachon ko'rib chiqilgan yoki topilmadi",
           show_alert: true,
         });
+        return;
       }
+      await ctx.answerCallbackQuery();
+      // TZ VC-1: ariza beruvchining stadioni — shu qaror arizaga ham tegishli (tasdiqda OWNER roli)
+      const settled = await this.applications.settle({
+        userId: venue.ownerId,
+        reviewerId: ctx.currentUser?.id ?? '',
+        approve: venue.isPublic,
+        reason: venue.rejectReason,
+      });
+      const verdict = venue.isPublic ? '✅ Tasdiqlandi' : '❌ Rad etildi';
+      const role = settled.becameOwner ? ' · 👤 OWNER roli berildi' : '';
+      await ctx.editMessageText(
+        `${ctx.callbackQuery.message?.text ?? ''}\n\n${verdict}${role} — ${ctx.from.first_name}`,
+      );
+      await this.notifyOwner(venue, settled);
     });
   }
 
@@ -189,6 +207,37 @@ export class OwnerOnboardingBotFeature implements BotFeature {
       kb.row().text(off ? m.btnDailyOff : m.btnDailyOn, off ? 'id:daily:on' : 'id:daily:off');
     }
     await showMessage(ctx, venues.length ? m.panelTitle : `${m.panelTitle}\n\n${m.panelEmpty}`, kb);
+  }
+
+  /** TZ VC-1: Owner bo'lmagan foydalanuvchi — ariza (telefon → 4 qadamli usta) */
+  private async startApplication(ctx: BotContext): Promise<void> {
+    const userId = ctx.currentUser?.id;
+    if (userId && (await this.applications.hasPending(userId))) {
+      await ctx.reply(catalogMessages[ctx.lang].applyPending);
+      return;
+    }
+    if (!(await this.phoneGate.require(ctx, { kind: APPLY }))) return;
+    await this.beginApplication(ctx);
+  }
+
+  private async beginApplication(ctx: BotContext): Promise<void> {
+    await ctx.reply(catalogMessages[ctx.lang].applyIntro);
+    await this.startWizard(ctx);
+  }
+
+  /** EC-O1: tugallanmagan qoralama bo'lsa — davom ettirish yoki yangidan */
+  private async startWizard(ctx: BotContext): Promise<void> {
+    const draft = this.draft(ctx);
+    if (draft.name) {
+      const m = catalogMessages[ctx.lang];
+      await ctx.reply(m.resumeDraft(draft.name), {
+        reply_markup: new InlineKeyboard()
+          .text(m.btnResume, 'cat:onb:resume')
+          .text(m.btnRestart, 'cat:onb:restart'),
+      });
+      return;
+    }
+    await this.ask(ctx, 'name');
   }
 
   private async onText(ctx: BotContext, text: string): Promise<void> {
@@ -250,12 +299,17 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     this.saveDraft(ctx, undefined);
     ctx.session.awaiting = undefined;
 
+    const applicant = !hasRole(ctx, 'OWNER');
+    if (applicant && (await this.applications.hasPending(ctx.currentUser?.id ?? ''))) {
+      return void (await sendMainMenu(ctx, m.applyPending));
+    }
     const result = await this.register_.execute({
       actor: actorOf(ctx),
       name: draft.name,
       landmarkText: draft.landmark,
       hours: OpeningHours.of(draft.open, draft.close),
       pricePerHour: Money.of(amount),
+      asApplicant: applicant,
     });
     if (!result.ok) {
       this.saveDraft(ctx, { ...draft, step: 'price' });
@@ -268,10 +322,21 @@ export class OwnerOnboardingBotFeature implements BotFeature {
       return void (await sendMainMenu(ctx, text));
     }
     const { venue, sameNameVenues } = result.value;
-    await sendMainMenu(ctx, m.submitted(venue.name));
-    await ctx.reply('👇', {
-      reply_markup: new InlineKeyboard().text(m.btnManage, `cat:v:${venue.id}`),
-    });
+    if (applicant) {
+      // Ariza = shu stadion; admin uni stadion kartochkasi orqali tasdiqlaydi
+      if (ctx.from) {
+        await this.applications.submit({
+          telegramId: ctx.from.id,
+          note: `${venue.name} — ${venue.landmarkText}`,
+        });
+      }
+      await sendMainMenu(ctx, m.applySubmitted(venue.name));
+    } else {
+      await sendMainMenu(ctx, m.submitted(venue.name));
+      await ctx.reply('👇', {
+        reply_markup: new InlineKeyboard().text(m.btnManage, `cat:v:${venue.id}`),
+      });
+    }
     const warning = sameNameVenues.length
       ? `\n\n⚠️ Shu shaharda nomi bir xil stadion bor: ${sameNameVenues.map((v) => `«${v.name}» (${v.landmarkText})`).join(', ')}`
       : '';
@@ -305,8 +370,11 @@ export class OwnerOnboardingBotFeature implements BotFeature {
   ): Promise<string> {
     const owner = await this.identity.contactOf(venue.ownerId);
     const phone = owner?.phone ? PhoneNumber.parse(owner.phone).format() : '—';
+    const applicant = await this.applications.hasPending(venue.ownerId);
     return [
-      '🆕 Yangi stadion — tasdiqlash kerak',
+      applicant
+        ? '🆕 Stadion egasi arizasi — tasdiqlansa, OWNER roli beriladi va stadion ochiladi'
+        : '🆕 Yangi stadion — tasdiqlash kerak',
       '',
       `🏟 ${venue.name} · 🔗 ${venue.slug}`,
       `📍 ${venue.landmarkText}`,
@@ -315,16 +383,17 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     ].join('\n');
   }
 
-  private async notifyOwner(venue: Venue): Promise<void> {
+  private async notifyOwner(venue: Venue, settled: OwnerApplicationSettlement): Promise<void> {
     const owner = await this.identity.contactOf(venue.ownerId);
     if (!owner) return;
     const m = catalogMessages[owner.language];
-    await this.messenger.send(
-      owner.telegramId,
-      venue.isPublic
-        ? m.venueApproved(venue.name) + (await this.founderNote(venue, m))
-        : m.venueRejected(venue.name, venue.rejectReason),
-    );
+    const text = venue.isPublic
+      ? (settled.becameOwner ? m.applyApproved(venue.name) : m.venueApproved(venue.name)) +
+        (await this.founderNote(venue, m))
+      : settled.wasApplicant
+        ? m.applyRejected(venue.name, venue.rejectReason)
+        : m.venueRejected(venue.name, venue.rejectReason);
+    await this.messenger.send(owner.telegramId, text);
   }
 
   /** TZ Q16: tasdiqdan keyin faol PREMIUM bo'lsa, muddati bilan */
