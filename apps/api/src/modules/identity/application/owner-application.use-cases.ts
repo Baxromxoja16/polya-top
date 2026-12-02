@@ -8,7 +8,7 @@ import {
   OwnerApplicationRepository,
   PendingApplicationExistsError,
 } from '../domain/owner-application.js';
-import type { TelegramId, User } from '../domain/user.js';
+import type { TelegramId, User, UserId } from '../domain/user.js';
 import { UserRepository } from '../domain/user.repository.js';
 import { UserNotFoundError } from './errors.js';
 
@@ -102,5 +102,59 @@ export class ReviewOwnerApplicationUseCase {
       await this.users.save(applicant);
     }
     return ok({ application, applicant });
+  }
+}
+
+export interface OwnerApplicationSettlement {
+  /** Shu qaror bilan OWNER roli berildi (avval yo'q edi) */
+  becameOwner: boolean;
+  /** Kutilayotgan ariza bor edi va u yopildi — ya'ni bu ariza beruvchining birinchi stadioni */
+  wasApplicant: boolean;
+}
+
+/**
+ * TZ VC-1 (bitta oqim): ariza beruvchi stadionning 4 ta majburiy maydonini to'ldiradi,
+ * admin BITTA kartochkani tasdiqlaydi — stadion ochiladi va OWNER roli beriladi.
+ * Catalog stadion qarorini shu fasad orqali arizaga ko'chiradi.
+ */
+@Injectable()
+export class OwnerApplicationFacade {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly applications: OwnerApplicationRepository,
+    private readonly submitUseCase: SubmitOwnerApplicationUseCase,
+    private readonly clock: Clock,
+  ) {}
+
+  async hasPending(userId: string): Promise<boolean> {
+    return (await this.applications.findPendingByUser(userId as UserId)) !== null;
+  }
+
+  submit(input: {
+    telegramId: number;
+    note: string;
+  }): Promise<Result<OwnerApplication, SubmitApplicationError>> {
+    return this.submitUseCase.execute(input);
+  }
+
+  /** Stadion bo'yicha admin qarori: kutilayotgan ariza yopiladi, tasdiqda OWNER roli beriladi. */
+  async settle(input: {
+    userId: string;
+    reviewerId: string;
+    approve: boolean;
+    reason: string | null;
+  }): Promise<OwnerApplicationSettlement> {
+    const user = await this.users.findById(input.userId as UserId);
+    if (!user) return { becameOwner: false, wasApplicant: false };
+    const now = this.clock.now();
+    const application = await this.applications.findPendingByUser(user.id);
+    if (application) {
+      if (input.approve) application.approve(input.reviewerId as UserId, now);
+      else application.reject(input.reviewerId as UserId, input.reason, now);
+      await this.applications.save(application);
+    }
+    const becameOwner = input.approve && user.grantRole('OWNER', now);
+    if (becameOwner) await this.users.save(user);
+    return { becameOwner, wasApplicant: application !== null };
   }
 }

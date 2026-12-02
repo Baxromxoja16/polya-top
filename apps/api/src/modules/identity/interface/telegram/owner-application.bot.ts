@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PhoneNumber } from '@polya/shared-kernel';
-import { type Composer, InlineKeyboard, Keyboard } from 'grammy';
+import { type Composer, InlineKeyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
 import {
   type BotFeature,
@@ -8,26 +8,22 @@ import {
   TelegramFeature,
 } from '../../../../platform/telegram/bot-feature.js';
 import { sendMainMenu } from '../../../../platform/telegram/core.features.js';
-import { coreMessages } from '../../../../platform/telegram/core.messages.js';
-import { hasRole, isAdmin } from '../../../../platform/telegram/guards.js';
-import { isMainMenuLabel, menuLabels } from '../../../../platform/telegram/main-menu.js';
+import { isAdmin } from '../../../../platform/telegram/guards.js';
+import { isMainMenuLabel } from '../../../../platform/telegram/main-menu.js';
 import { TelegramMessenger } from '../../../../platform/telegram/telegram-messenger.js';
 import { AdminDirectory } from '../../application/admin-directory.js';
 import {
   ReviewOwnerApplicationUseCase,
   SubmitOwnerApplicationUseCase,
 } from '../../application/owner-application.use-cases.js';
-import { OwnerApplicationRepository } from '../../domain/owner-application.js';
-import type { UserId } from '../../domain/user.js';
 import { adminApplicationText, ownerApplicationMessages } from './owner-application.messages.js';
-import { PhoneGate } from './phone-gate.js';
 
 const AWAIT_NOTE = 'identity.owner.note';
-const AFTER_PHONE = 'identity.owner.apply';
 
 /**
- * TZ VC-1: "🏟 Stadion egasiman" — Owner bo'lmaganlar uchun ariza oqimi.
- * Owner'lar uchun shu tugmani Catalog konteksti (keyinroq ulanadi) ushlaydi.
+ * TZ VC-1 (v1 — eski oqim): erkin matnli ariza va uning admin tugmalari (`own:ok|no`).
+ * Yangi arizalar Catalog'dagi 4 qadamli usta orqali beriladi (OwnerOnboardingBotFeature) —
+ * bu yerda faqat avvaldan qolgan PENDING arizalar va izoh kutayotgan sessiyalar yakunlanadi.
  */
 @Injectable()
 @TelegramFeature(FeatureOrder.MODULE)
@@ -35,27 +31,11 @@ export class OwnerApplicationBotFeature implements BotFeature {
   constructor(
     private readonly submit: SubmitOwnerApplicationUseCase,
     private readonly review: ReviewOwnerApplicationUseCase,
-    private readonly applications: OwnerApplicationRepository,
     private readonly admins: AdminDirectory,
-    private readonly phoneGate: PhoneGate,
     private readonly messenger: TelegramMessenger,
-  ) {
-    phoneGate.onVerified(AFTER_PHONE, (ctx) => this.askNote(ctx));
-  }
+  ) {}
 
   register(bot: Composer<BotContext>): void {
-    bot.hears(menuLabels('owner'), async (ctx, next) => {
-      // Owner va xodimlar uchun panel Catalog'da (xodim ariza bermaydi)
-      if (hasRole(ctx, 'OWNER') || hasRole(ctx, 'STAFF')) return next();
-      const userId = ctx.currentUser?.id as UserId | undefined;
-      if (userId && (await this.applications.findPendingByUser(userId))) {
-        await ctx.reply(ownerApplicationMessages[ctx.lang].alreadyPending);
-        return;
-      }
-      if (!(await this.phoneGate.require(ctx, { kind: AFTER_PHONE }))) return;
-      await this.askNote(ctx);
-    });
-
     bot.on('message:text', async (ctx, next) => {
       if (ctx.session.awaiting?.kind !== AWAIT_NOTE || isMainMenuLabel(ctx.message.text)) {
         return next();
@@ -102,13 +82,6 @@ export class OwnerApplicationBotFeature implements BotFeature {
         applicant.telegramId,
         decision === 'APPROVE' ? m.approved : m.rejected(application.rejectReason),
       );
-    });
-  }
-
-  private async askNote(ctx: BotContext): Promise<void> {
-    ctx.session.awaiting = { kind: AWAIT_NOTE };
-    await ctx.reply(ownerApplicationMessages[ctx.lang].askNote, {
-      reply_markup: new Keyboard().text(coreMessages[ctx.lang].cancel).resized().oneTime(),
     });
   }
 

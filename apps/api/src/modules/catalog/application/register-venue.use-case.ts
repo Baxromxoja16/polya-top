@@ -24,6 +24,11 @@ export interface RegisterVenueInput {
   landmarkText: string;
   hours: OpeningHours;
   pricePerHour: Money;
+  /**
+   * TZ VC-1: Owner arizasi shu stadion bilan birga beriladi — OWNER roli hali yo'q.
+   * Stadion PENDING_REVIEW holatida qoladi; admin tasdiqlaganda rol ham beriladi.
+   */
+  asApplicant?: boolean;
 }
 
 export interface RegisterVenueOutput {
@@ -55,7 +60,7 @@ export class RegisterVenueUseCase {
     input: RegisterVenueInput,
   ): Promise<Result<RegisterVenueOutput, RegisterVenueError>> {
     const { actor } = input;
-    if (!actor.roles.includes('OWNER')) return err('NOT_OWNER');
+    if (!actor.roles.includes('OWNER') && !input.asApplicant) return err('NOT_OWNER');
     if (!actor.phone) return err('PHONE_REQUIRED');
     if (!actor.cityId) return err('CITY_REQUIRED');
     const city = await this.geography.getCity(actor.cityId as CityId);

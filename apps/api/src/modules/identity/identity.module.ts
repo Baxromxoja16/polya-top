@@ -10,6 +10,7 @@ import { EnsureUserUseCase } from './application/ensure-user.use-case.js';
 import { IdentityQueries } from './application/identity.queries.js';
 import { MarketingAudience } from './application/marketing-audience.js';
 import {
+  OwnerApplicationFacade,
   ReviewOwnerApplicationUseCase,
   SubmitOwnerApplicationUseCase,
 } from './application/owner-application.use-cases.js';
@@ -68,6 +69,7 @@ import { PhoneGate } from './interface/telegram/phone-gate.js';
     { provide: OwnerApplicationRepository, useClass: MongoOwnerApplicationRepository },
     SubmitOwnerApplicationUseCase,
     ReviewOwnerApplicationUseCase,
+    OwnerApplicationFacade,
     EnsureUserUseCase,
     IdentityQueries,
     { provide: MarketingAudience, useClass: MongoMarketingAudience },
@@ -94,6 +96,7 @@ import { PhoneGate } from './interface/telegram/phone-gate.js';
     SetUserBlockedUseCase,
     UserStatistics,
     GrantRoleUseCase,
+    OwnerApplicationFacade,
   ],
 })
 export class IdentityModule implements OnModuleInit {
