@@ -72,12 +72,15 @@ describe('Identity use cases', () => {
     it('ID-6: interacting again clears the bot-blocked flag, service updates do not', async () => {
       await ensure.execute({ telegramId: 4, profile, interacted: true });
       await new SetBotBlockedUseCase(repo, clock).execute({ telegramId: 4, blocked: true });
+      // AD-4a: qachon bloklagani saqlanadi
+      expect((await repo.findByTelegramId(4 as TelegramId))?.botBlockedAt).toEqual(clock.now());
 
       await ensure.execute({ telegramId: 4, profile, interacted: false });
       expect((await repo.findByTelegramId(4 as TelegramId))?.botBlocked).toBe(true);
 
       await ensure.execute({ telegramId: 4, profile, interacted: true });
       expect((await repo.findByTelegramId(4 as TelegramId))?.botBlocked).toBe(false);
+      expect((await repo.findByTelegramId(4 as TelegramId))?.botBlockedAt).toBeNull();
     });
   });
 

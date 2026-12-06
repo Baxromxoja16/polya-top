@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '@polya/shared-kernel';
 import { BookingQueries } from '../../booking/index.js';
 import { CatalogQueries } from '../../catalog/index.js';
-import { type UserCounts, UserStatistics } from '../../identity/index.js';
+import { type BotBlockedPage, type UserCounts, UserStatistics } from '../../identity/index.js';
 import { LineupService, type LineupStats } from '../../lineup/index.js';
 
 export interface BookingFunnel {
@@ -24,6 +24,8 @@ export interface PlatformStats {
   /** TZ LU-14: oxirgi 7 kundagi "O'yinchi qidiryapmiz" e'lonlari */
   lineups: LineupStats;
 }
+
+export const BOT_BLOCKED_PAGE = 10;
 
 const sum = (c: Partial<Record<string, number>>, keys: string[]) =>
   keys.reduce((s, k) => s + (c[k] ?? 0), 0);
@@ -51,6 +53,12 @@ export class StatisticsService {
       this.lineups.stats(weekAgo),
     ]);
     return { users, venues, today: funnel(today), week: funnel(week), lineups };
+  }
+
+  /** TZ AD-4a: botni bloklaganlar ro'yxati, sahifalab (`page` 0 dan) */
+  botBlocked(page: number): Promise<BotBlockedPage> {
+    const p = Math.max(0, Math.floor(page));
+    return this.users.botBlocked({ limit: BOT_BLOCKED_PAGE, offset: p * BOT_BLOCKED_PAGE });
   }
 }
 

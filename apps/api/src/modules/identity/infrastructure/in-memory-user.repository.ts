@@ -71,6 +71,7 @@ function snapshot(user: User): UserProps {
     roles: [...user.roles],
     status: user.status,
     botBlocked: user.botBlocked,
+    botBlockedAt: user.botBlockedAt,
     marketingOptOut: user.marketingOptOut,
     dailyScheduleOff: user.dailyScheduleOff,
     createdAt: user.createdAt,

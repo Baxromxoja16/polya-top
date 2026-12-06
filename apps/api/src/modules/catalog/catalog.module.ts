@@ -32,6 +32,7 @@ import { RedisStaffInviteStore } from './infrastructure/redis-staff-invite.store
 import { PitchesController } from './interface/http/pitches.controller.js';
 import { VenuesController } from './interface/http/venues.controller.js';
 import { PremiumReminder } from './interface/premium-reminder.js';
+import { ProfileReminder } from './interface/profile-reminder.js';
 import { OwnerOnboardingBotFeature } from './interface/telegram/owner-onboarding.bot.js';
 import { OwnerScheduleBotFeature } from './interface/telegram/owner-schedule.bot.js';
 import { OwnerVenueBotFeature } from './interface/telegram/owner-venue.bot.js';
@@ -73,10 +74,17 @@ import { StaffBotFeature } from './interface/telegram/staff.bot.js';
     PlayerAvailabilityBotFeature,
     VenueDeepLinkBotFeature,
     PremiumReminder,
+    ProfileReminder,
     { provide: StaffInviteStore, useClass: RedisStaffInviteStore },
     StaffService,
     StaffBotFeature,
   ],
-  exports: [CatalogQueries, VenueRatingUpdater, PremiumReminder, VenueManagementService],
+  exports: [
+    CatalogQueries,
+    VenueRatingUpdater,
+    PremiumReminder,
+    ProfileReminder,
+    VenueManagementService,
+  ],
 })
 export class CatalogModule {}

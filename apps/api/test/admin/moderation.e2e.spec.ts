@@ -203,4 +203,58 @@ describe('Admin moderation (e2e): TZ AD-2, EC-B10, EC-B11', () => {
     const old = await u(OWNER).press(`cat:v:${(await db.collection('venues').findOne())?._id}`);
     expect(texts(old).join()).not.toContain('Tarif');
   });
+
+  it('AD-4a: the admin sees who blocked the bot, newest first, paginated', async () => {
+    await db
+      .collection('users')
+      .updateOne(
+        { telegramId: PLAYER2 },
+        { $set: { botBlocked: true, botBlockedAt: new Date('2026-12-01T10:00:00Z') } },
+      );
+    // 11 ta eski yozuv (botBlockedAt yo'q — sana updatedAt'dan) — ikkinchi sahifa uchun
+    await db.collection('users').insertMany(
+      Array.from({ length: 11 }, (_, i) => ({
+        telegramId: 9_900_000 + i,
+        firstName: `Old${i}`,
+        lastName: null,
+        username: null,
+        customName: null,
+        phone: null,
+        roles: ['PLAYER'],
+        status: 'ACTIVE',
+        language: 'uz',
+        botBlocked: true,
+        createdAt: new Date(),
+        updatedAt: new Date(Date.UTC(2026, 0, i + 1, 5)),
+        version: 1,
+      })),
+    );
+
+    const stats = await u(ADMIN).send('/stats');
+    expect(texts(stats)[0]).toContain('🔕 botni bloklagan: 12');
+    expect(buttons(stats)).toContain('adm:bb:0');
+
+    const first = texts(await u(ADMIN).press('adm:bb:0')).at(-1) ?? '';
+    expect(first).toContain('Botni bloklaganlar: 12 (sahifa 1/2)');
+    // sanasi ma'lum bo'lgan eng yangi — birinchi
+    const top = first.split('\n').slice(2, 5).join('\n');
+    expect(top).toMatch(/^1\. U/);
+    expect(top).toContain('ID 8400004');
+    expect(top).toContain('🕓 01.12.2026 15:00');
+    // keyingisi — eng yangi eski yozuv (11.01), taxminiy sana bilan
+    const next = first.split('\n').slice(5, 8).join('\n');
+    expect(next).toMatch(/^2\. Old10/);
+    expect(next).toContain('🕓 ~11.01.2026 10:00');
+    expect(first).toContain('~ — taxminiy sana');
+
+    // sahifalash shu xabarni tahrirlaydi
+    const second = await u(ADMIN).press('adm:bb:1');
+    expect(second.some((c) => c.method === 'editMessageText')).toBe(true);
+    expect(texts(second).at(-1)).toContain('sahifa 2/2');
+    expect(texts(second).at(-1)).toContain('12. Old0');
+    expect(buttons(second)).toEqual(['adm:bb:0']);
+
+    expect(texts(await u(OWNER).send('/botblocked')).join()).not.toContain('🔕');
+    expect(texts(await u(PLAYER).press('adm:bb:0')).join()).not.toContain('🔕');
+  });
 });

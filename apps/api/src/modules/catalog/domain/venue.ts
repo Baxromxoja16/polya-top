@@ -18,6 +18,17 @@ export type VenueStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED
 export const AMENITIES = ['PARKING', 'SHOWER', 'LOCKER_ROOM', 'CAFE', 'STANDS', 'WIFI'] as const;
 export type Amenity = (typeof AMENITIES)[number];
 
+/** TZ VC-2c, AD-7: profil to'liqligiga qo'shiladigan ixtiyoriy qismlar */
+export type ProfileGap = 'PHOTOS' | 'LOCATION' | 'PITCH_DETAILS' | 'AMENITIES' | 'DESCRIPTION';
+/** Har bir qism to'liqlikka necha foiz qo'shadi (`completeness()` bilan bir xil) */
+export const PROFILE_GAP_POINTS: Record<ProfileGap, number> = {
+  PHOTOS: 20,
+  LOCATION: 20,
+  PITCH_DETAILS: 10,
+  AMENITIES: 10,
+  DESCRIPTION: 10,
+};
+
 export class InvalidVenueError extends DomainError {
   readonly code = 'INVALID_VENUE';
 }
@@ -249,6 +260,20 @@ export class Venue extends AggregateRoot<VenueId> {
       (hasPitchDetails ? 10 : 0) +
       (this.#p.description ? 10 : 0)
     );
+  }
+
+  /**
+   * TZ AD-7: profilda yetishmayotgan qismlar — muhimlik tartibida (rasm va lokatsiya — eng muhimi).
+   * Bo'sh ro'yxat — profil to'liq (100%).
+   */
+  profileGaps(): ProfileGap[] {
+    const gaps: ProfileGap[] = [];
+    if (this.#p.photos.length === 0) gaps.push('PHOTOS');
+    if (!this.#p.location) gaps.push('LOCATION');
+    if (!this.#p.pitchDetailsComplete) gaps.push('PITCH_DETAILS');
+    if (this.#p.amenities.length === 0) gaps.push('AMENITIES');
+    if (!this.#p.description) gaps.push('DESCRIPTION');
+    return gaps;
   }
 
   approve(now: Date): void {

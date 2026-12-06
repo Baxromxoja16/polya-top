@@ -32,6 +32,8 @@ export const ADMIN_MENU = {
   premium: '💎 Premium',
   block: '⛔ Bloklash',
   transfer: "🔁 Egalikni o'tkazish",
+  /** TZ AD-6 */
+  broadcast: '📣 Ownerlarga xabar',
   help: '🛠 Barcha buyruqlar',
   /** Admin menyusidan o'yinchi menyusiga o'tish */
   playerMode: '⚽ Band qilish',
@@ -89,8 +91,9 @@ export function adminMenuKeyboard(): Keyboard {
     .text(a.block)
     .row()
     .text(a.transfer)
-    .text(a.help)
+    .text(a.broadcast)
     .row()
+    .text(a.help)
     .text(a.playerMode)
     .resized()
     .persistent();
