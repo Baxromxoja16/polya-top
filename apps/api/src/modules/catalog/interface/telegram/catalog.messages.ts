@@ -1,4 +1,5 @@
 import { defineMessages } from '../../../../platform/telegram/i18n.js';
+import type { ProfileGap } from '../../domain/venue.js';
 
 export const catalogMessages = defineMessages(
   {
@@ -63,6 +64,31 @@ export const catalogMessages = defineMessages(
 
     // --- Admin qarori natijasi ---
     venueApproved: (name: string) => `🎉 «${name}» tasdiqlandi va endi qidiruvda ko'rinadi!`,
+    // --- TZ AD-7: profilni to'ldirish eslatmasi ---
+    profileReminder: (name: string, pct: number, lines: string) =>
+      `📋 «${name}» profili ${pct}% to'ldirilgan.\n` +
+      "O'yinchilar rasmi va lokatsiyasi bor stadionni ko'proq tanlaydi. Qo'shing:\n" +
+      `${lines}\n\n` +
+      "👇 Tugmani bosing — bot nima yuborishni o'zi aytadi.",
+    gapLine: (gap: ProfileGap, points: number) =>
+      `• ${
+        {
+          PHOTOS: '🖼 Rasm',
+          LOCATION: '📍 Lokatsiya',
+          PITCH_DETAILS: '⚽ Maydon formati va qoplamasi',
+          AMENITIES: '✅ Qulayliklar (parkovka, dush…)',
+          DESCRIPTION: '📝 Qisqa tavsif',
+        }[gap]
+      } (+${points}%)`,
+    btnStartWith: (gap: ProfileGap) =>
+      ({
+        PHOTOS: "▶️ Rasm qo'shishdan boshlash",
+        LOCATION: '▶️ Lokatsiya yuborishdan boshlash',
+        PITCH_DETAILS: '▶️ Maydon tafsilotlaridan boshlash',
+        AMENITIES: '▶️ Qulayliklarni belgilashdan boshlash',
+        DESCRIPTION: '▶️ Tavsif yozishdan boshlash',
+      })[gap],
+    btnVenuePage: '📋 Stadion sahifasi',
     premiumEnding: (name: string, days: number, until: string) =>
       `⏳ «${name}»: PREMIUM ${days === 1 ? 'ertaga' : `${days} kundan keyin`} tugaydi (${until}).\n\n` +
       "Uzaytirish uchun admin bilan bog'laning. Tugagach ma'lumotlar o'chmaydi — faqat FREE limitlari amal qiladi.",
@@ -129,6 +155,30 @@ export const catalogMessages = defineMessages(
       'Чтобы подать заново, нажмите «🏟 Я владелец стадиона». Если есть вопросы, свяжитесь с администратором.',
 
     venueApproved: (name) => `🎉 «${name}» одобрен и теперь виден в поиске!`,
+    profileReminder: (name, pct, lines) =>
+      `📋 Профиль «${name}» заполнен на ${pct}%.\n` +
+      'Игроки чаще выбирают стадионы с фото и локацией. Добавьте:\n' +
+      `${lines}\n\n` +
+      '👇 Нажмите кнопку — бот сам подскажет, что отправить.',
+    gapLine: (gap, points) =>
+      `• ${
+        {
+          PHOTOS: '🖼 Фото',
+          LOCATION: '📍 Локация',
+          PITCH_DETAILS: '⚽ Формат и покрытие поля',
+          AMENITIES: '✅ Удобства (парковка, душ…)',
+          DESCRIPTION: '📝 Короткое описание',
+        }[gap]
+      } (+${points}%)`,
+    btnStartWith: (gap) =>
+      ({
+        PHOTOS: '▶️ Начать с фото',
+        LOCATION: '▶️ Начать с локации',
+        PITCH_DETAILS: '▶️ Начать с данных поля',
+        AMENITIES: '▶️ Начать с удобств',
+        DESCRIPTION: '▶️ Начать с описания',
+      })[gap],
+    btnVenuePage: '📋 Страница стадиона',
     premiumEnding: (name, days, until) =>
       `⏳ «${name}»: PREMIUM заканчивается ${days === 1 ? 'завтра' : `через ${days} дней`} (${until}).\n\n` +
       'Для продления свяжитесь с админом. Данные не удалятся — будут действовать лимиты FREE.',

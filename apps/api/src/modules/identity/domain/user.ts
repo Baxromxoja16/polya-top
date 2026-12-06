@@ -41,6 +41,8 @@ export interface UserProps {
   status: UserStatus;
   /** Foydalanuvchi botni bloklagan (TZ ID-6): xabarnomalar yuborilmaydi. */
   botBlocked: boolean;
+  /** Qachon botni bloklagani aniqlangan (TZ AD-4a). Eski yozuvlarda null bo'lishi mumkin. */
+  botBlockedAt: Date | null;
   /** TZ MK-4: marketing xabarlaridan voz kechgan (tranzaksion xabarlar bunga bog'liq emas, MK-1) */
   marketingOptOut: boolean;
   /** TZ 4.6: Owner ertangi jadvalni (21:00) olmaslikni tanlagan */
@@ -83,6 +85,7 @@ export class User extends AggregateRoot<UserId> {
         roles: ['PLAYER'],
         status: 'ACTIVE',
         botBlocked: false,
+        botBlockedAt: null,
         marketingOptOut: false,
         dailyScheduleOff: false,
         createdAt: params.now,
@@ -134,6 +137,9 @@ export class User extends AggregateRoot<UserId> {
   }
   get botBlocked(): boolean {
     return this.#props.botBlocked;
+  }
+  get botBlockedAt(): Date | null {
+    return this.#props.botBlockedAt;
   }
   get marketingOptOut(): boolean {
     return this.#props.marketingOptOut;
@@ -269,6 +275,7 @@ export class User extends AggregateRoot<UserId> {
   markBotBlocked(now: Date): boolean {
     if (this.#props.botBlocked) return false;
     this.#props.botBlocked = true;
+    this.#props.botBlockedAt = now;
     this.touch(now);
     this.raise(
       createDomainEvent({
@@ -284,6 +291,7 @@ export class User extends AggregateRoot<UserId> {
   markBotUnblocked(now: Date): boolean {
     if (!this.#props.botBlocked) return false;
     this.#props.botBlocked = false;
+    this.#props.botBlockedAt = null;
     this.touch(now);
     this.raise(
       createDomainEvent({

@@ -1,6 +1,6 @@
 import { DomainError, type GeoPoint } from '@polya/shared-kernel';
 import type { Pitch, PitchId } from './pitch.js';
-import type { Venue, VenueId } from './venue.js';
+import type { Venue, VenueId, VenueStatus } from './venue.js';
 
 export class VenueSlugTakenError extends DomainError {
   readonly code = 'VENUE_SLUG_TAKEN';
@@ -30,6 +30,8 @@ export abstract class VenueRepository {
   /** TZ 3: xodim biriktirilgan stadionlar */
   abstract listByStaff(userId: string): Promise<Venue[]>;
   abstract listPendingReview(): Promise<Venue[]>;
+  /** TZ AD-6, AD-7: berilgan holatlardagi barcha stadionlar */
+  abstract listByStatuses(statuses: readonly VenueStatus[]): Promise<Venue[]>;
   abstract findByIds(ids: readonly string[]): Promise<Venue[]>;
   /** MK-5: "Yangi polya" e'loni uchun — shu vaqtdan keyin tasdiqlangan ommaviy stadionlar */
   abstract listApprovedSince(since: Date): Promise<Venue[]>;

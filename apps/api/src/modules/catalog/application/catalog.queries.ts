@@ -198,6 +198,23 @@ export class CatalogQueries {
     return this.venues.listApprovedSince(since);
   }
 
+  /**
+   * TZ AD-6: faol stadionlar jamoasi — egalar va xodimlar (userId, takrorsiz).
+   * Faqat ishlayotgan yoki ko'rikdagi stadionlar; arxivlangan/rad etilgan/bloklanganlar kirmaydi.
+   * Xodim ro'yxati stadiondan olinadi: STAFF roli olib tashlangandan keyin ham qolib ketishi mumkin.
+   */
+  async venueTeams(): Promise<{ owners: string[]; staff: string[] }> {
+    const venues = await this.venues.listByStatuses(['APPROVED', 'PENDING_REVIEW']);
+    const owners = new Set(venues.map((v) => v.ownerId));
+    const staff = new Set(venues.flatMap((v) => v.staffIds).filter((id) => !owners.has(id)));
+    return { owners: [...owners], staff: [...staff] };
+  }
+
+  /** TZ AD-7: barcha tasdiqlangan stadionlar */
+  async approvedVenues(): Promise<Venue[]> {
+    return this.venues.listByStatuses(['APPROVED']);
+  }
+
   async pendingReview(): Promise<Venue[]> {
     return this.venues.listPendingReview();
   }

@@ -26,6 +26,8 @@ interface OutgoingMessage {
   replyMarkup?: any;
   /** Yetkazish natijasini kimga tegishli ekanini bildiradi (masalan, kampaniya — MK-7) */
   tag?: string;
+  /** Telegram file_id: berilsa — rasm, `text` esa uning izohi (≤ 1024 belgi) */
+  photo?: string;
 }
 
 type BlockedListener = (chatId: number) => Promise<void>;
@@ -36,6 +38,8 @@ type OutcomeListener = (tag: string, chatId: number, outcome: DeliveryOutcome) =
 export interface SendOptions {
   /** Teglangan xabarlar natijasi `onOutcome` tinglovchilariga boradi */
   tag?: string;
+  /** Rasm (Telegram file_id) — matn izoh bo'lib boradi (TZ AD-6) */
+  photo?: string;
 }
 
 const BLOCKED = 'BOT_BLOCKED';
@@ -117,6 +121,7 @@ export class TelegramMessenger implements OnModuleInit, OnApplicationShutdown {
       text,
       ...(keyboard ? { replyMarkup: keyboard } : {}),
       ...(options.tag ? { tag: options.tag } : {}),
+      ...(options.photo ? { photo: options.photo } : {}),
     };
     if (this.#queue) {
       await this.#queue.add('send', message, {
@@ -185,6 +190,13 @@ export class TelegramMessenger implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async deliver(message: OutgoingMessage): Promise<void> {
+    if (message.photo) {
+      await this.bot.api.sendPhoto(message.chatId, message.photo, {
+        ...(message.text ? { caption: message.text } : {}),
+        ...(message.replyMarkup ? { reply_markup: message.replyMarkup } : {}),
+      });
+      return;
+    }
     await this.bot.api.sendMessage(
       message.chatId,
       message.text,
