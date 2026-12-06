@@ -37,6 +37,7 @@ const HELP = [
   '/blockuser <ID yoki +998…> | sabab · /unblockuser',
   '/blockvenue <slug> | sabab · /unblockvenue',
   "/transfervenue <slug> | <yangi egasi> — egalikni o'tkazish",
+  '/broadcast — ownerlar va yordamchilarga xabar · /broadcasts — oxirgi xabarlar natijasi',
 ].join('\n');
 
 /**

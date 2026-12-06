@@ -11,7 +11,7 @@ import {
   type VenueSearchHit,
   VenueSlugTakenError,
 } from '../domain/repositories.js';
-import { Venue, type VenueId } from '../domain/venue.js';
+import { Venue, type VenueId, type VenueStatus } from '../domain/venue.js';
 import {
   PITCH_MODEL,
   type PitchDocument,
@@ -69,6 +69,10 @@ export class MongoVenueRepository extends VenueRepository implements OnModuleIni
       ])
       .exec();
     return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+  }
+
+  async listByStatuses(statuses: readonly VenueStatus[]): Promise<Venue[]> {
+    return this.many({ status: { $in: [...statuses] } }, { _id: 1 });
   }
 
   async listApprovedSince(since: Date): Promise<Venue[]> {

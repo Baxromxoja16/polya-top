@@ -1,7 +1,14 @@
 import { GeoPoint, PhoneNumber } from '@polya/shared-kernel';
 import { describe, expect, it } from 'vitest';
 import { InvalidPitchError, Pitch, type PitchId } from './pitch.js';
-import { InvalidVenueError, Venue, VenueEvents, type VenueId, VenueStatusError } from './venue.js';
+import {
+  InvalidVenueError,
+  PROFILE_GAP_POINTS,
+  Venue,
+  VenueEvents,
+  type VenueId,
+  VenueStatusError,
+} from './venue.js';
 
 const now = new Date('2026-11-12T10:00:00Z');
 const register = (over: Partial<{ name: string; landmarkText: string }> = {}) =>
@@ -44,6 +51,27 @@ describe('Venue', () => {
     v.toggleAmenity('PARKING', now);
     v.setDescription('Yopiq zal', now);
     expect(v.completeness(true)).toBe(100);
+  });
+
+  it('AD-7: profile gaps are listed by importance and match completeness points', () => {
+    const v = register();
+    expect(v.profileGaps()).toEqual([
+      'PHOTOS',
+      'LOCATION',
+      'PITCH_DETAILS',
+      'AMENITIES',
+      'DESCRIPTION',
+    ]);
+    const missing = () => v.profileGaps().reduce((s, g) => s + PROFILE_GAP_POINTS[g], 0);
+    expect(v.completeness() + missing()).toBe(100);
+    v.addPhoto('file-1', 5, now);
+    v.toggleAmenity('PARKING', now);
+    expect(v.profileGaps()).toEqual(['LOCATION', 'PITCH_DETAILS', 'DESCRIPTION']);
+    v.setLocation(GeoPoint.of(40.84, 69.6), now);
+    v.syncPitchDetails(true, now);
+    v.setDescription('Yopiq zal', now);
+    expect(v.profileGaps()).toEqual([]);
+    expect(v.completeness()).toBe(100);
   });
 
   it('VC-1: only an approved venue is public; review happens once', () => {
