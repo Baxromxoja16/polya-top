@@ -24,6 +24,10 @@ import {
   WEBHOOK_PATH,
 } from './telegram.tokens.js';
 
+const POLL_RETRY_BASE_MS = 5_000;
+const POLL_RETRY_MAX_MS = 60_000;
+const POLL_STABLE_MS = 60_000;
+
 /**
  * Bot middleware zanjirini yig'adi va rejimga qarab ishga tushiradi:
  *   dedup → til → guruh filtri → sessiya → modul feature'lari (order bo'yicha)
@@ -32,6 +36,9 @@ import {
 export class TelegramBotService implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly #logger = new Logger(TelegramBotService.name);
   #composed = false;
+  #stopping = false;
+  #retryTimer: NodeJS.Timeout | undefined;
+  #retryAttempt = 0;
 
   constructor(
     @Inject(BOT) private readonly bot: PolyaBot,
@@ -49,6 +56,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnApplication
   }
 
   async onApplicationShutdown(): Promise<void> {
+    this.#stopping = true;
+    clearTimeout(this.#retryTimer);
     if (this.bot.isRunning()) await this.bot.stop();
   }
 
@@ -132,13 +141,39 @@ export class TelegramBotService implements OnApplicationBootstrap, OnApplication
   }
 
   private startPolling(): void {
-    void this.bot
+    this.poll();
+    void this.setCommands();
+  }
+
+  /**
+   * Polling xato bilan to'xtasa (masalan 409 — shu token bilan boshqa nusxa ham ishlayapti,
+   * yoki tarmoq uzildi) — bot jim qolmasin: kutib, qayta ulanadi. Kutish 5 s dan 60 s gacha
+   * ikki baravar o'sadi; bir daqiqadan ko'p barqaror ishlagan bo'lsa, yana 5 s dan boshlanadi.
+   */
+  private poll(): void {
+    const startedAt = Date.now();
+    this.bot
       .start({
         allowed_updates: [...ALLOWED_UPDATES],
         onStart: (info) => this.#logger.log(`Bot @${info.username} started (long polling)`),
       })
-      .catch((error: unknown) => this.#logger.error({ err: error }, 'Polling stopped with error'));
-    void this.setCommands();
+      .then(
+        () => undefined, // bot.stop() — odatdagi to'xtash
+        (error: unknown) => {
+          if (this.#stopping) return;
+          if (Date.now() - startedAt > POLL_STABLE_MS) this.#retryAttempt = 0;
+          const delay = Math.min(POLL_RETRY_MAX_MS, POLL_RETRY_BASE_MS * 2 ** this.#retryAttempt);
+          this.#retryAttempt++;
+          this.#logger.error(
+            { err: error, retryInMs: delay },
+            'Polling stopped with error, restarting',
+          );
+          this.#retryTimer = setTimeout(() => {
+            if (!this.#stopping) this.poll();
+          }, delay);
+          this.#retryTimer.unref();
+        },
+      );
   }
 
   private async setupWebhook(): Promise<void> {
