@@ -33,6 +33,7 @@ const HELP = [
   '/premium <slug> [kun] — obuna holati / PREMIUM uzaytirish',
   '/reviews — shikoyat qilingan sharhlar',
   '/stats — statistika',
+  "/botblocked — botni bloklaganlar ro'yxati",
   '/blockuser <ID yoki +998…> | sabab · /unblockuser',
   '/blockvenue <slug> | sabab · /unblockvenue',
   "/transfervenue <slug> | <yangi egasi> — egalikni o'tkazish",

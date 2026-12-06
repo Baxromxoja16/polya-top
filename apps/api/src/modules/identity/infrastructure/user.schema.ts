@@ -17,6 +17,7 @@ export interface UserDocument {
   roles: string[];
   status: string;
   botBlocked: boolean;
+  botBlockedAt: Date | null;
   marketingOptOut: boolean;
   dailyScheduleOff: boolean;
   createdAt: Date;
@@ -39,6 +40,7 @@ export const UserSchema = new Schema<UserDocument>(
     roles: { type: [String], default: [] },
     status: { type: String, required: true },
     botBlocked: { type: Boolean, default: false },
+    botBlockedAt: { type: Date, default: null },
     marketingOptOut: { type: Boolean, default: false },
     dailyScheduleOff: { type: Boolean, default: false },
     createdAt: { type: Date, required: true },
