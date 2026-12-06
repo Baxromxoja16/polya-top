@@ -47,6 +47,21 @@ export const catalogMessages = defineMessages(
       'Sizning shahringizda hozircha yangi stadion qabul qilinmayapti. Boshqa shaharni tanlash: ⚙️ Sozlamalar → 🏙 Shahar.',
     notOwner: "Stadion qo'shish uchun avval Owner arizasi tasdiqlanishi kerak.",
 
+    // --- Stadion egasi arizasi (TZ VC-1: bitta oqim) ---
+    applyIntro:
+      "🏟 Stadion egasi bo'lish uchun ariza.\n\n" +
+      "Stadioningiz haqida 4 ta savolga javob bering. Admin tasdiqlagach, siz stadion egasi bo'lasiz va stadioningiz qidiruvda ko'rinadi.",
+    applyPending: "⏳ Arizangiz ko'rib chiqilmoqda. Tasdiqlangach xabar beramiz.",
+    applySubmitted: (name: string) =>
+      `✅ Arizangiz qabul qilindi: «${name}».\n\n` +
+      "Admin tasdiqlagach, siz stadion egasi bo'lasiz va stadioningiz qidiruvda ko'rinadi. Shundan keyin rasm va lokatsiya qo'shishingiz mumkin.",
+    applyApproved: (name: string) =>
+      `🎉 Tabriklaymiz! Siz stadion egasi sifatida tasdiqlandingiz, «${name}» endi qidiruvda ko'rinadi.\n\n` +
+      "«🏟 Stadion egasiman» tugmasi orqali stadioningizni boshqaring: rasm (+20%) va lokatsiya (+20%) qo'shing.",
+    applyRejected: (name: string, reason: string | null) =>
+      `Afsuski, «${name}» bo'yicha arizangiz rad etildi.${reason ? `\nSabab: ${reason}` : ''}\n\n` +
+      "Qayta ariza berish uchun «🏟 Stadion egasiman» tugmasini bosing. Savollar bo'lsa, admin bilan bog'laning.",
+
     // --- Admin qarori natijasi ---
     venueApproved: (name: string) => `🎉 «${name}» tasdiqlandi va endi qidiruvda ko'rinadi!`,
     // --- TZ AD-7: profilni to'ldirish eslatmasi ---
@@ -124,6 +139,20 @@ export const catalogMessages = defineMessages(
     cityInactive:
       'В вашем городе пока не принимаются новые стадионы. Выбрать другой город: ⚙️ Настройки → 🏙 Город.',
     notOwner: 'Чтобы добавить стадион, заявка владельца должна быть одобрена.',
+
+    applyIntro:
+      '🏟 Заявка на роль владельца стадиона.\n\n' +
+      'Ответьте на 4 вопроса о стадионе. После одобрения администратором вы станете владельцем, а стадион появится в поиске.',
+    applyPending: '⏳ Ваша заявка на рассмотрении. Сообщим, когда её одобрят.',
+    applySubmitted: (name) =>
+      `✅ Заявка принята: «${name}».\n\n` +
+      'После одобрения вы станете владельцем, а стадион появится в поиске. Затем можно добавить фото и локацию.',
+    applyApproved: (name) =>
+      `🎉 Поздравляем! Вы подтверждены как владелец стадиона, «${name}» теперь виден в поиске.\n\n` +
+      'Управляйте стадионом через кнопку «🏟 Я владелец стадиона»: добавьте фото (+20%) и локацию (+20%).',
+    applyRejected: (name, reason) =>
+      `К сожалению, заявка по «${name}» отклонена.${reason ? `\nПричина: ${reason}` : ''}\n\n` +
+      'Чтобы подать заново, нажмите «🏟 Я владелец стадиона». Если есть вопросы, свяжитесь с администратором.',
 
     venueApproved: (name) => `🎉 «${name}» одобрен и теперь виден в поиске!`,
     profileReminder: (name, pct, lines) =>

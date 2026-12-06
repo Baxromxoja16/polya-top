@@ -9,6 +9,10 @@ export {
 } from './application/identity.queries.js';
 export { type AudienceMember, MarketingAudience } from './application/marketing-audience.js';
 export {
+  OwnerApplicationFacade,
+  type OwnerApplicationSettlement,
+} from './application/owner-application.use-cases.js';
+export {
   type BlockUserError,
   GrantRoleUseCase,
   SetUserBlockedUseCase,

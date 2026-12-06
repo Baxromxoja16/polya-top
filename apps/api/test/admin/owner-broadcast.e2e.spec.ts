@@ -58,7 +58,10 @@ describe('Admin → owners/staff broadcast (e2e): TZ AD-6', () => {
       .get(GeographyAdminService)
       .createCity({ name: localizedText({ uz: 'Olmaliq', ru: 'Алмалык' }) });
     for (const id of [ADMIN, OWNER, STAFF, PLAYER, OWNER2, OWNER3]) {
-      const sim = new TelegramUserSim(test.bot, calls, id, { first_name: 'U', language_code: 'uz' });
+      const sim = new TelegramUserSim(test.bot, calls, id, {
+        first_name: 'U',
+        language_code: 'uz',
+      });
       sims.set(id, sim);
       await sim.send('/start');
       await sim.shareContact(`99890116${String(id).slice(-4)}`);
@@ -131,7 +134,9 @@ describe('Admin → owners/staff broadcast (e2e): TZ AD-6', () => {
     const preview = await u(ADMIN).send('📢 Yangilik: endi doimiy bron mavjud!');
     expect(texts(preview)).toContain('📢 Yangilik: endi doimiy bron mavjud!');
     expect(texts(preview).at(-1)).toContain('3 kishi');
-    expect(buttons(preview)).toEqual(expect.arrayContaining(['adm:ob:go', 'adm:ob:re', 'adm:ob:x']));
+    expect(buttons(preview)).toEqual(
+      expect.arrayContaining(['adm:ob:go', 'adm:ob:re', 'adm:ob:x']),
+    );
     // Xabar egalarga hali bormagan
     expect(received(OWNER)).toHaveLength(0);
 
