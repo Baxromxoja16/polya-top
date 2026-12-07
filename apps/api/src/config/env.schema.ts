@@ -66,6 +66,26 @@ export const envSchema = z
           .filter(Boolean),
       ),
 
+    /**
+     * Web panel manzili (frontend TZ 2.1), masalan https://admin.polya.top — bot `/web` kodini shu
+     * manzildagi `/auth/callback?code=` havolasi bilan yuboradi. Berilmasa — faqat kod.
+     */
+    WEB_APP_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /**
+     * CORS: web panel boshqa domendan ishlasa — ruxsat etilgan originlar, vergul bilan
+     * (`https://admin.polya.top,http://localhost:4200`). Bo'sh — CORS o'chiq (bir domen yoki proxy).
+     */
+    WEB_ORIGINS: z
+      .string()
+      .default('')
+      .transform((raw) =>
+        raw
+          .split(',')
+          .map((part) => part.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.url({ protocol: /^https?$/ }))),
+
     /** Platforma adminlari: vergul bilan ajratilgan Telegram ID'lar (TZ 3, 4.7). */
     ADMIN_TELEGRAM_IDS: z
       .string()

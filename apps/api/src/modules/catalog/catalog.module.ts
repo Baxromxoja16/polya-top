@@ -42,6 +42,7 @@ import {
   VenueDeepLinkBotFeature,
 } from './interface/telegram/player-search.bot.js';
 import { StaffBotFeature } from './interface/telegram/staff.bot.js';
+import { VenueReview } from './interface/venue-review.js';
 
 /** Venue Catalog (TZ 4.2): stadionlar, maydonlar, qidiruv. */
 @Module({
@@ -78,6 +79,7 @@ import { StaffBotFeature } from './interface/telegram/staff.bot.js';
     { provide: StaffInviteStore, useClass: RedisStaffInviteStore },
     StaffService,
     StaffBotFeature,
+    VenueReview,
   ],
   exports: [
     CatalogQueries,
@@ -85,6 +87,7 @@ import { StaffBotFeature } from './interface/telegram/staff.bot.js';
     PremiumReminder,
     ProfileReminder,
     VenueManagementService,
+    VenueReview,
   ],
 })
 export class CatalogModule {}

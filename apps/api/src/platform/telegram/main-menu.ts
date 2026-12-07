@@ -34,6 +34,8 @@ export const ADMIN_MENU = {
   transfer: "🔁 Egalikni o'tkazish",
   /** TZ AD-6 */
   broadcast: '📣 Ownerlarga xabar',
+  /** Frontend TZ 2.1: brauzerdagi admin paneliga bir martalik kirish kodi (`/web`) */
+  web: '🖥 Web panel',
   help: '🛠 Barcha buyruqlar',
   /** Admin menyusidan o'yinchi menyusiga o'tish */
   playerMode: '⚽ Band qilish',
@@ -93,6 +95,7 @@ export function adminMenuKeyboard(): Keyboard {
     .text(a.transfer)
     .text(a.broadcast)
     .row()
+    .text(a.web)
     .text(a.help)
     .text(a.playerMode)
     .resized()

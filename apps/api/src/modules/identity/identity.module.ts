@@ -45,6 +45,7 @@ import { IdentityContextFeature } from './interface/telegram/identity.context.js
 import { OwnerApplicationBotFeature } from './interface/telegram/owner-application.bot.js';
 import { OwnerPreferencesBotFeature } from './interface/telegram/owner-preferences.bot.js';
 import { PhoneGate } from './interface/telegram/phone-gate.js';
+import { WebLoginBotFeature } from './interface/telegram/web-login.bot.js';
 
 /** Identity bounded context (TZ 4.1): foydalanuvchi, telefon tasdiqlash, til, rollar. */
 @Module({
@@ -84,6 +85,7 @@ import { PhoneGate } from './interface/telegram/phone-gate.js';
     SetDailyScheduleUseCase,
     GrantRoleUseCase,
     OwnerPreferencesBotFeature,
+    WebLoginBotFeature,
     PhoneGate,
     IdentityContextFeature,
     IdentityBotFeature,

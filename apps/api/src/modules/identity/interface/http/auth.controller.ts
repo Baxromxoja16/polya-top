@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  type LoginCodeRequest,
+  loginCodeRequestSchema,
   type Me,
   type RefreshRequest,
   refreshRequestSchema,
@@ -22,6 +24,7 @@ import { Clock } from '@polya/shared-kernel';
 import type { Env } from '../../../../config/env.schema.js';
 import { ACCESS_TTL_SECONDS, AccessTokens } from '../../../../platform/http/auth/access-tokens.js';
 import { Auth, AuthGuard, type AuthPrincipal } from '../../../../platform/http/auth/auth.guard.js';
+import { LoginCodeStore } from '../../../../platform/http/auth/login-code.store.js';
 import { RefreshTokenStore } from '../../../../platform/http/auth/refresh-token.store.js';
 import { verifyInitData } from '../../../../platform/http/auth/telegram-init-data.js';
 import { ZodValidationPipe } from '../../../../platform/http/zod-validation.pipe.js';
@@ -36,6 +39,7 @@ export class AuthController {
     private readonly sessions: WebSessionUseCase,
     private readonly accessTokens: AccessTokens,
     private readonly refreshTokens: RefreshTokenStore,
+    private readonly loginCodes: LoginCodeStore,
     private readonly config: ConfigService<Env, true>,
     private readonly clock: Clock,
   ) {}
@@ -67,6 +71,23 @@ export class AuthController {
         locale: tg.languageCode,
       }),
     );
+    return this.issue(user, await this.refreshTokens.issue(user.id));
+  }
+
+  /** Frontend TZ 2.1: brauzer — bot `/web` bergan bir martalik kod */
+  @Post('auth/code')
+  @HttpCode(200)
+  async code(
+    @Body(new ZodValidationPipe(loginCodeRequestSchema)) body: LoginCodeRequest,
+  ): Promise<TokenPair> {
+    const userId = await this.loginCodes.consume(body.code);
+    if (!userId) {
+      throw new UnauthorizedException({
+        code: 'LOGIN_CODE_INVALID',
+        message: 'Login code is invalid, expired or already used',
+      });
+    }
+    const user = await guard(() => this.sessions.activeUser(userId));
     return this.issue(user, await this.refreshTokens.issue(user.id));
   }
 
