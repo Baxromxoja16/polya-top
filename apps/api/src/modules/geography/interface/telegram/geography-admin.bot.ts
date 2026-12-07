@@ -38,6 +38,7 @@ const HELP = [
   '/blockvenue <slug> | sabab · /unblockvenue',
   "/transfervenue <slug> | <yangi egasi> — egalikni o'tkazish",
   '/broadcast — ownerlar va yordamchilarga xabar · /broadcasts — oxirgi xabarlar natijasi',
+  '/web — brauzerdagi admin paneliga bir martalik kirish kodi',
 ].join('\n');
 
 /**

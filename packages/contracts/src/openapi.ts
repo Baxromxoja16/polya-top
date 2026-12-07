@@ -1,5 +1,47 @@
 import { z } from 'zod';
 import {
+  adminActionResultSchema,
+  adminAttentionSchema,
+  adminBookingDetailSchema,
+  adminBookingRowSchema,
+  adminBookingsPageSchema,
+  adminBookingsQuerySchema,
+  adminCampaignsSchema,
+  adminCitiesSchema,
+  adminHeatmapSchema,
+  adminLineupsPageSchema,
+  adminLineupsQuerySchema,
+  adminModerateReviewSchema,
+  adminOptionalReasonSchema,
+  adminOverviewSchema,
+  adminOwnerRowSchema,
+  adminOwnersPageSchema,
+  adminOwnersQuerySchema,
+  adminPeriodQuerySchema,
+  adminPersonSchema,
+  adminPremiumSchema,
+  adminReasonSchema,
+  adminReviewsPageSchema,
+  adminReviewsQuerySchema,
+  adminStandingPageSchema,
+  adminStandingQuerySchema,
+  adminSubscriptionsPageSchema,
+  adminSubscriptionsQuerySchema,
+  adminTimeseriesSchema,
+  adminUserDetailSchema,
+  adminUserRowSchema,
+  adminUsersPageSchema,
+  adminUsersQuerySchema,
+  adminVenueDetailSchema,
+  adminVenueRowSchema,
+  adminVenueStatsQuerySchema,
+  adminVenuesPageSchema,
+  adminVenuesQuerySchema,
+  gamesSchema,
+  requestFunnelSchema,
+} from './admin.js';
+import {
+  loginCodeRequestSchema,
   meSchema,
   refreshRequestSchema,
   telegramAuthRequestSchema,
@@ -53,7 +95,7 @@ export interface ApiRoute {
   path: string;
   operationId: string;
   summary: string;
-  tag: 'auth' | 'catalog' | 'booking' | 'lineup';
+  tag: 'auth' | 'catalog' | 'booking' | 'lineup' | 'admin';
   auth?: boolean;
   query?: z.ZodType;
   body?: z.ZodType;
@@ -79,6 +121,20 @@ export const API_ROUTES: readonly ApiRoute[] = [
       401: ['INIT_DATA_INVALID', 'INIT_DATA_EXPIRED'],
       403: ['ACCOUNT_BLOCKED'],
       503: ['AUTH_UNAVAILABLE'],
+    },
+  },
+  {
+    method: 'post',
+    path: '/auth/code',
+    operationId: 'signInWithCode',
+    summary: 'Bot bergan bir martalik kod bilan kirish (brauzer, frontend TZ 2.1)',
+    tag: 'auth',
+    body: loginCodeRequestSchema,
+    response: { status: 200, schema: tokenPairSchema },
+    problems: {
+      400: ['VALIDATION_FAILED'],
+      401: ['LOGIN_CODE_INVALID'],
+      403: ['ACCOUNT_BLOCKED'],
     },
   },
   {
@@ -221,6 +277,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
     },
   },
   ...lineupRoutes(),
+  ...adminRoutes(),
 ];
 
 /** TZ 4.10, LU-15: "O'yinchi qidiryapmiz". `code` — bot bilan bir xil xato kodlari */
@@ -379,6 +436,208 @@ function lineupRoutes(): ApiRoute[] {
   ];
 }
 
+/** Admin web paneli (frontend TZ 4.2): `ADMIN` roli + `ADMIN_TELEGRAM_IDS` */
+function adminRoutes(): ApiRoute[] {
+  const problems = {
+    400: ['VALIDATION_FAILED'],
+    401: AUTH_PROBLEMS[401],
+    403: ['ACCOUNT_BLOCKED', 'FORBIDDEN'],
+  } as const;
+  const read = (
+    path: string,
+    operationId: string,
+    summary: string,
+    schema: z.ZodType,
+    query?: z.ZodType,
+    notFound?: string,
+  ): ApiRoute => ({
+    method: 'get',
+    path: `/admin${path}`,
+    operationId,
+    summary,
+    tag: 'admin',
+    auth: true,
+    ...(query ? { query } : {}),
+    response: { status: 200, schema },
+    problems: notFound ? { ...problems, 404: [notFound] } : problems,
+  });
+  const act = (
+    path: string,
+    operationId: string,
+    summary: string,
+    opts: { body?: z.ZodType; notFound: string; conflicts?: readonly string[] },
+  ): ApiRoute => ({
+    method: 'post',
+    path: `/admin${path}`,
+    operationId,
+    summary,
+    tag: 'admin',
+    auth: true,
+    ...(opts.body ? { body: opts.body } : {}),
+    response: { status: 200, schema: adminActionResultSchema },
+    problems: {
+      ...problems,
+      404: [opts.notFound],
+      ...(opts.conflicts ? { 409: opts.conflicts } : {}),
+    },
+  });
+  const period = adminPeriodQuerySchema;
+  return [
+    read(
+      '/overview',
+      'adminOverview',
+      "KPI: foydalanuvchilar, stadionlar, so'rovlar voronkasi, o'yinlar",
+      adminOverviewSchema,
+      period,
+    ),
+    read(
+      '/timeseries',
+      'adminTimeseries',
+      'Kunlik qatorlar',
+      adminTimeseriesSchema,
+      adminVenueStatsQuerySchema,
+    ),
+    read(
+      '/heatmap',
+      'adminHeatmap',
+      'Gavjum soatlar: hafta kuni × soat',
+      adminHeatmapSchema,
+      adminVenueStatsQuerySchema,
+    ),
+    read('/attention', 'adminAttention', 'Diqqat talab qiladiganlar', adminAttentionSchema),
+    read(
+      '/venues',
+      'adminListVenues',
+      "Stadionlar va ularning so'rovlarga munosabati",
+      adminVenuesPageSchema,
+      adminVenuesQuerySchema,
+    ),
+    read(
+      '/venues/{id}',
+      'adminGetVenue',
+      'Stadion kartochkasi',
+      adminVenueDetailSchema,
+      period,
+      'VENUE_NOT_FOUND',
+    ),
+    read(
+      '/owners',
+      'adminListOwners',
+      "Egalar: so'rovlarga javob, javobsizlik, javob vaqti",
+      adminOwnersPageSchema,
+      adminOwnersQuerySchema,
+    ),
+    read(
+      '/bookings',
+      'adminListBookings',
+      "Bandlovlar va so'rovlar",
+      adminBookingsPageSchema,
+      adminBookingsQuerySchema,
+    ),
+    read(
+      '/bookings/{id}',
+      'adminGetBooking',
+      'Bandlov kartochkasi va holat tarixi (audit)',
+      adminBookingDetailSchema,
+      undefined,
+      'BOOKING_NOT_FOUND',
+    ),
+    read(
+      '/users',
+      'adminListUsers',
+      'Foydalanuvchilar',
+      adminUsersPageSchema,
+      adminUsersQuerySchema,
+    ),
+    read(
+      '/users/{id}',
+      'adminGetUser',
+      'Foydalanuvchi kartochkasi',
+      adminUserDetailSchema,
+      undefined,
+      'USER_NOT_FOUND',
+    ),
+    read(
+      '/standing',
+      'adminListStanding',
+      'Doimiy bronlar',
+      adminStandingPageSchema,
+      adminStandingQuerySchema,
+    ),
+    read(
+      '/lineups',
+      'adminListLineups',
+      "O'yinchi qidiryapmiz e'lonlari",
+      adminLineupsPageSchema,
+      adminLineupsQuerySchema,
+    ),
+    read(
+      '/reviews',
+      'adminListReviews',
+      'Sharhlar va moderatsiya navbati',
+      adminReviewsPageSchema,
+      adminReviewsQuerySchema,
+    ),
+    read(
+      '/campaigns',
+      'adminListCampaigns',
+      'Marketing kampaniyalari va Ownerlarga xabarlar',
+      adminCampaignsSchema,
+    ),
+    read(
+      '/subscriptions',
+      'adminListSubscriptions',
+      'PREMIUM obunalar',
+      adminSubscriptionsPageSchema,
+      adminSubscriptionsQuerySchema,
+    ),
+    read(
+      '/cities',
+      'adminListCities',
+      "Shaharlar, hududlar va ular bo'yicha sonlar",
+      adminCitiesSchema,
+    ),
+    act('/venues/{id}/approve', 'adminApproveVenue', 'Stadionni (arizani) tasdiqlash — VC-1', {
+      notFound: 'VENUE_NOT_FOUND',
+      conflicts: ['ALREADY_HANDLED'],
+    }),
+    act('/venues/{id}/reject', 'adminRejectVenue', 'Stadionni (arizani) rad etish — VC-1', {
+      body: adminOptionalReasonSchema,
+      notFound: 'VENUE_NOT_FOUND',
+      conflicts: ['ALREADY_HANDLED'],
+    }),
+    act(
+      '/venues/{id}/block',
+      'adminBlockVenue',
+      'Stadionni bloklash, kelgusi bandlovlar bekor — EC-B10',
+      { body: adminReasonSchema, notFound: 'VENUE_NOT_FOUND', conflicts: ['ALREADY_HANDLED'] },
+    ),
+    act('/venues/{id}/unblock', 'adminUnblockVenue', 'Stadionni blokdan chiqarish', {
+      notFound: 'VENUE_NOT_FOUND',
+      conflicts: ['ALREADY_HANDLED'],
+    }),
+    act(
+      '/venues/{id}/premium',
+      'adminExtendPremium',
+      "PREMIUM'ni uzaytirish (4.9, qo'lda to'lov)",
+      { body: adminPremiumSchema, notFound: 'VENUE_NOT_FOUND' },
+    ),
+    act('/users/{id}/block', 'adminBlockUser', 'Foydalanuvchini bloklash — EC-B11, LU-14', {
+      body: adminReasonSchema,
+      notFound: 'USER_NOT_FOUND',
+      conflicts: ['IS_ADMIN', 'NO_CHANGE'],
+    }),
+    act('/users/{id}/unblock', 'adminUnblockUser', 'Foydalanuvchini blokdan chiqarish', {
+      notFound: 'USER_NOT_FOUND',
+      conflicts: ['NO_CHANGE'],
+    }),
+    act('/reviews/{id}/moderate', 'adminModerateReview', "Sharhni ko'rsatish/yashirish — RV-6", {
+      body: adminModerateReviewSchema,
+      notFound: 'REVIEW_NOT_FOUND',
+    }),
+  ];
+}
+
 /** `components.schemas` ga chiqadigan nomli sxemalar (qolganlari joyida yoziladi) */
 const COMPONENTS: Record<string, z.ZodType> = {
   Money: moneySchema,
@@ -401,6 +660,31 @@ const COMPONENTS: Record<string, z.ZodType> = {
   Lineup: lineupDtoSchema,
   LineupFeedResponse: lineupFeedResponseSchema,
   OpenLineupRequest: openLineupSchema,
+  AdminPerson: adminPersonSchema,
+  RequestFunnel: requestFunnelSchema,
+  Games: gamesSchema,
+  AdminOverview: adminOverviewSchema,
+  AdminTimeseries: adminTimeseriesSchema,
+  AdminHeatmap: adminHeatmapSchema,
+  AdminAttention: adminAttentionSchema,
+  AdminBookingRow: adminBookingRowSchema,
+  AdminBookingsPage: adminBookingsPageSchema,
+  AdminBookingDetail: adminBookingDetailSchema,
+  AdminVenueRow: adminVenueRowSchema,
+  AdminVenuesPage: adminVenuesPageSchema,
+  AdminVenueDetail: adminVenueDetailSchema,
+  AdminOwnerRow: adminOwnerRowSchema,
+  AdminOwnersPage: adminOwnersPageSchema,
+  AdminUserRow: adminUserRowSchema,
+  AdminUsersPage: adminUsersPageSchema,
+  AdminUserDetail: adminUserDetailSchema,
+  AdminStandingPage: adminStandingPageSchema,
+  AdminLineupsPage: adminLineupsPageSchema,
+  AdminReviewsPage: adminReviewsPageSchema,
+  AdminCampaigns: adminCampaignsSchema,
+  AdminSubscriptionsPage: adminSubscriptionsPageSchema,
+  AdminCities: adminCitiesSchema,
+  AdminActionResult: adminActionResultSchema,
 };
 
 type Json = Record<string, unknown>;
@@ -523,6 +807,7 @@ export function buildOpenApiDocument(opts: { serverUrl: string; version: string 
       { name: 'catalog', description: 'Shaharlar, stadionlar, bo‘sh vaqtlar' },
       { name: 'booking', description: 'O‘yinchi bandlovlari' },
       { name: 'lineup', description: 'O‘yinchi qidiryapmiz: e’lonlar va qo‘shilish (TZ 4.10)' },
+      { name: 'admin', description: 'Admin web paneli: statistika va nazorat (frontend TZ)' },
     ],
     paths,
     components: {

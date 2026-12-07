@@ -15,6 +15,8 @@ import { AccessTokens } from './auth/access-tokens.js';
 
 /** Anonim so'rovlar IP bo'yicha: mobil operatorlarda ko'p abonent bitta IP ortida (CGNAT) */
 export const ANONYMOUS_MULTIPLIER = 5;
+/** Frontend TZ 4.1: admin paneli bir ochilishda 6–10 so'rov yuboradi va avtomatik yangilanadi */
+export const ADMIN_MULTIPLIER = 10;
 const EXEMPT = [/^\/health/, /^\/api\/v1\/telegram\//];
 
 /**
@@ -25,6 +27,7 @@ const EXEMPT = [/^\/health/, /^\/api\/v1\/telegram\//];
 @Injectable()
 export class HttpRateLimitGuard implements CanActivate {
   readonly #perMinute: number;
+  readonly #admins: ReadonlySet<number>;
 
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
@@ -32,6 +35,7 @@ export class HttpRateLimitGuard implements CanActivate {
     config: ConfigService<Env, true>,
   ) {
     this.#perMinute = config.get('HTTP_RATE_LIMIT_PER_MINUTE', { infer: true });
+    this.#admins = new Set(config.get('ADMIN_TELEGRAM_IDS', { infer: true }));
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -40,9 +44,13 @@ export class HttpRateLimitGuard implements CanActivate {
     const request = http.getRequest<FastifyRequest>();
     if (EXEMPT.some((re) => re.test(request.url))) return true;
 
-    const userId = this.userOf(request);
-    const subject = userId ? `u:${userId}` : `ip:${request.ip}`;
-    const limit = userId ? this.#perMinute : this.#perMinute * ANONYMOUS_MULTIPLIER;
+    const user = this.userOf(request);
+    const subject = user ? `u:${user.userId}` : `ip:${request.ip}`;
+    const limit = !user
+      ? this.#perMinute * ANONYMOUS_MULTIPLIER
+      : this.#admins.has(user.telegramId)
+        ? this.#perMinute * ADMIN_MULTIPLIER
+        : this.#perMinute;
     const window = Math.floor(Date.now() / 60_000);
     const key = `http:rate:${subject}:${window}`;
     const count = await this.redis.incr(key);
@@ -57,11 +65,11 @@ export class HttpRateLimitGuard implements CanActivate {
     );
   }
 
-  private userOf(request: FastifyRequest): string | null {
+  private userOf(request: FastifyRequest): { userId: string; telegramId: number } | null {
     const header = request.headers.authorization;
     const match = typeof header === 'string' ? /^Bearer +([\w.-]+) *$/i.exec(header) : null;
     if (!match?.[1]) return null;
     const result = this.tokens.verify(match[1]);
-    return result.ok ? result.claims.sub : null;
+    return result.ok ? { userId: result.claims.sub, telegramId: result.claims.tid } : null;
   }
 }

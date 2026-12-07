@@ -1,5 +1,9 @@
+/** Admin web paneli (frontend TZ 4.2) — sxemalar va DTO tiplari */
+export * from './admin.js';
 export {
+  type LoginCodeRequest,
   languageSchema,
+  loginCodeRequestSchema,
   type Me,
   meSchema,
   type RefreshRequest,

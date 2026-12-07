@@ -15,3 +15,4 @@ export type { PitchId } from './domain/pitch.js';
 export type { VenueId } from './domain/venue.js';
 export { PremiumReminder } from './interface/premium-reminder.js';
 export { PROFILE_REMINDER, ProfileReminder } from './interface/profile-reminder.js';
+export { VenueReview, type VenueReviewOutcome } from './interface/venue-review.js';
