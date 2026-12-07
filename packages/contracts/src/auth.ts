@@ -36,3 +36,12 @@ export const meSchema = z.object({
   cityId: z.string().nullable(),
 });
 export type Me = z.infer<typeof meSchema>;
+
+/**
+ * POST /auth/code — bot bergan bir martalik kirish kodi (frontend TZ 2.1): brauzerda `initData`
+ * yo'q, kod esa faqat Telegram akkaunt egasiga keladi. `ABCD-EFGH-JK` yoki havoladagi ko'rinishda.
+ */
+export const loginCodeRequestSchema = z.object({
+  code: z.string().trim().min(8).max(32),
+});
+export type LoginCodeRequest = z.infer<typeof loginCodeRequestSchema>;

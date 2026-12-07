@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { zonedParts } from '@polya/shared-kernel';
 import { type Composer, InlineKeyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
 import {
@@ -9,15 +8,10 @@ import {
 } from '../../../../platform/telegram/bot-feature.js';
 import { isAdmin, splitPipe } from '../../../../platform/telegram/guards.js';
 import { ADMIN_MENU } from '../../../../platform/telegram/main-menu.js';
-import { TelegramMessenger } from '../../../../platform/telegram/telegram-messenger.js';
-import type { Booking } from '../../../booking/index.js';
-import { type Actor, CatalogQueries } from '../../../catalog/index.js';
-import { IdentityQueries } from '../../../identity/index.js';
-import { LineupNotifier } from '../../../lineup/index.js';
+import type { Actor } from '../../../catalog/index.js';
 import { ModerationService } from '../../application/moderation.service.js';
-import { adminText, affectedMessages } from './admin.messages.js';
-
-const pad = (n: number) => String(n).padStart(2, '0');
+import { ModerationNotifier } from '../moderation-notifier.js';
+import { adminText } from './admin.messages.js';
 
 const actorOf = (ctx: BotContext): Actor => ({
   userId: ctx.currentUser?.id ?? '',
@@ -35,10 +29,7 @@ const actorOf = (ctx: BotContext): Actor => ({
 export class AdminModerationBotFeature implements BotFeature {
   constructor(
     private readonly moderation: ModerationService,
-    private readonly catalog: CatalogQueries,
-    private readonly identity: IdentityQueries,
-    private readonly messenger: TelegramMessenger,
-    private readonly lineupNotifier: LineupNotifier,
+    private readonly notifier: ModerationNotifier,
   ) {}
 
   register(bot: Composer<BotContext>): void {
@@ -62,11 +53,7 @@ export class AdminModerationBotFeature implements BotFeature {
       if (!ref) return void (await ctx.reply(adminText.usageBlockUser));
       const r = await this.moderation.blockUser(ref, reason || adminText.defaultReason);
       if (!r.ok) return void (await ctx.reply(this.errorText(r.error)));
-      for (const b of r.value.bookings) await this.notifyOwner(b);
-      // EC-L14: bekor bo'lgan e'lonlar qatnashchilariga, chiqarilgan o'yinchi — e'lon egasiga
-      for (const change of r.value.lineups)
-        if (change.lineup.status === 'CANCELLED') await this.lineupNotifier.notifyCancelled(change);
-        else await this.lineupNotifier.notifyChanges(change, null);
+      await this.notifier.userBlocked(r.value);
       await ctx.reply(adminText.userBlocked(r.value.bookings.length));
     });
 
@@ -101,7 +88,7 @@ export class AdminModerationBotFeature implements BotFeature {
       const reason = String(ctx.session.drafts?.adminBlockVenue?.reason ?? adminText.defaultReason);
       const r = await this.moderation.blockVenue(actorOf(ctx), ctx.match[1] as string, reason);
       if (!r.ok) return void (await ctx.reply(adminText.alreadyHandled));
-      for (const b of r.value.cancelled) await this.notifyPlayer(b, reason);
+      await this.notifier.venueBlocked(r.value.cancelled, reason);
       await ctx
         .editMessageReplyMarkup({ reply_markup: new InlineKeyboard() })
         .catch(() => undefined);
@@ -121,17 +108,8 @@ export class AdminModerationBotFeature implements BotFeature {
               ? adminText.userNotFound
               : adminText.noChange,
         ));
-      const { venueName, previousOwnerId, newOwner } = r.value;
-      await this.messenger.send(
-        newOwner.telegramId,
-        affectedMessages[newOwner.language].becameOwner(venueName),
-      );
-      const previous = await this.identity.contactOf(previousOwnerId);
-      if (previous)
-        await this.messenger.send(
-          previous.telegramId,
-          affectedMessages[previous.language].lostOwnership(venueName),
-        );
+      const { venueName, newOwner } = r.value;
+      await this.notifier.ownershipTransferred(r.value);
       await ctx.reply(
         adminText.transferred(venueName, newOwner.displayName ?? String(newOwner.telegramId)),
       );
@@ -152,37 +130,5 @@ export class AdminModerationBotFeature implements BotFeature {
       : error === 'IS_ADMIN'
         ? adminText.isAdmin
         : adminText.noChange;
-  }
-
-  private async describe(b: Booking): Promise<{ venue: string; when: string } | null> {
-    const c = await this.catalog.pitchContext(b.pitchId);
-    if (!c) return null;
-    const s = zonedParts(b.range.start, c.timeZone);
-    const e = zonedParts(b.range.end, c.timeZone);
-    return {
-      venue: c.venue.name,
-      when: `${pad(s.day)}.${pad(s.month)} ${pad(s.hour)}:${pad(s.minute)}–${pad(e.hour)}:${pad(e.minute)}`,
-    };
-  }
-
-  /** EC-B11 */
-  private async notifyOwner(b: Booking): Promise<void> {
-    const [d, owner] = await Promise.all([this.describe(b), this.identity.contactOf(b.ownerId)]);
-    if (d && owner)
-      await this.messenger.send(
-        owner.telegramId,
-        affectedMessages[owner.language].playerBlockedToOwner(d),
-      );
-  }
-
-  /** EC-B10 */
-  private async notifyPlayer(b: Booking, reason: string): Promise<void> {
-    if (!b.playerId) return; // qo'lda bandlov — mehmonning Telegram'i yo'q
-    const [d, player] = await Promise.all([this.describe(b), this.identity.contactOf(b.playerId)]);
-    if (d && player)
-      await this.messenger.send(
-        player.telegramId,
-        affectedMessages[player.language].venueBlockedToPlayer({ ...d, reason }),
-      );
   }
 }
