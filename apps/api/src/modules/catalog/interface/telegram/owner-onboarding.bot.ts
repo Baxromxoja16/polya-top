@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Money, PhoneNumber, zonedParts } from '@polya/shared-kernel';
+import { GeoPoint, Money, PhoneNumber, zonedParts } from '@polya/shared-kernel';
 import { type Composer, InlineKeyboard, Keyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
 import {
@@ -17,6 +17,11 @@ import {
 } from '../../../../platform/telegram/main-menu.js';
 import { TelegramMessenger } from '../../../../platform/telegram/telegram-messenger.js';
 import { showMessage } from '../../../../platform/telegram/ui.js';
+import {
+  type CityId,
+  GeographyQueries,
+  LocationPlacementService,
+} from '../../../geography/index.js';
 import { IdentityQueries, OwnerApplicationFacade, PhoneGate } from '../../../identity/index.js';
 import {
   InvalidOpeningHoursError,
@@ -34,11 +39,14 @@ import { actorOf } from './telegram-actor.js';
 const ONB = 'catalog.onb';
 /** PhoneGate davomi: raqam olingach ariza ustasi boshlanadi */
 const APPLY = 'catalog.owner.apply';
-type Step = 'name' | 'landmark' | 'hours' | 'customHours' | 'price';
+type Step = 'name' | 'location' | 'landmark' | 'hours' | 'customHours' | 'price';
 
 interface Draft {
   step?: Step;
   name?: string;
+  /** Tekshirilgan (O'zbekiston ichida) lokatsiya */
+  lat?: number;
+  lng?: number;
   landmark?: string;
   open?: number;
   close?: number;
@@ -55,8 +63,9 @@ const len = (s: string) => [...s.trim()].length;
 const PREMIUM_USAGE = 'Foydalanish: /premium <slug> [kun]\nMasalan: /premium olmaliq-arena 30';
 
 /**
- * TZ VC-1, VC-2: Owner paneli va stadion qo'shish (nom → orientir → ish vaqti → narx).
- * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" — xuddi shu 4 qadamli usta, natijasi Owner arizasi:
+ * TZ VC-1, VC-2: Owner paneli va stadion qo'shish (nom → lokatsiya → orientir → ish vaqti → narx).
+ * Viloyat va shahar/tuman lokatsiyadan aniqlanadi — egasi faqat nuqtani yuboradi.
+ * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" — xuddi shu 5 qadamli usta, natijasi Owner arizasi:
  * admin BITTA kartochkani tasdiqlaydi — stadion ochiladi va OWNER roli beriladi.
  * Faqat xodimlar (STAFF) uchun shu tugmani StaffBotFeature oldinroq ushlaydi.
  */
@@ -72,6 +81,8 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     private readonly features: FeatureGate,
     private readonly applications: OwnerApplicationFacade,
     private readonly phoneGate: PhoneGate,
+    private readonly placement: LocationPlacementService,
+    private readonly geography: GeographyQueries,
   ) {
     phoneGate.onVerified(APPLY, (ctx) => this.beginApplication(ctx));
   }
@@ -119,6 +130,11 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     wizard.on('message:text', async (ctx, next) => {
       if (ctx.session.awaiting?.kind !== ONB || isMainMenuLabel(ctx.message.text)) return next();
       await this.onText(ctx, ctx.message.text);
+    });
+    wizard.on('message:location', async (ctx, next) => {
+      if (ctx.session.awaiting?.kind !== ONB || this.draft(ctx).step !== 'location') return next();
+      const { latitude, longitude } = ctx.message.location;
+      await this.acceptLocation(ctx, GeoPoint.of(latitude, longitude));
     });
 
     // --- Admin ko'rigi (TZ VC-1, AD-1) ---
@@ -235,7 +251,9 @@ export class OwnerOnboardingBotFeature implements BotFeature {
         if (len(text) < LIMITS.nameMin || len(text) > LIMITS.nameMax)
           return void (await ctx.reply(m.invalidName));
         this.saveDraft(ctx, { ...draft, name: text.trim() });
-        return this.ask(ctx, 'landmark');
+        return this.ask(ctx, 'location');
+      case 'location':
+        return void (await ctx.reply(m.locationNotText, { reply_markup: locationKeyboard(ctx) }));
       case 'landmark':
         if (len(text) < LIMITS.landmarkMin || len(text) > LIMITS.landmarkMax) {
           return void (await ctx.reply(m.invalidLandmark));
@@ -267,9 +285,24 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     }
   }
 
+  /** Faqat tekshiradi (bazaga yozmaydi): shahar/tuman stadion yuborilganda yaratiladi */
+  private async acceptLocation(ctx: BotContext, point: GeoPoint): Promise<void> {
+    const m = catalogMessages[ctx.lang];
+    const hit = this.placement.locate(point);
+    if (!hit)
+      return void (await ctx.reply(m.outsideCoverage, { reply_markup: locationKeyboard(ctx) }));
+    this.saveDraft(ctx, { ...this.draft(ctx), lat: point.lat, lng: point.lng });
+    const area = [hit.region.name[ctx.lang], hit.district?.name[ctx.lang]].filter(Boolean);
+    await ctx.reply(m.locationDetected(area.join(' · ')));
+    await this.ask(ctx, 'landmark');
+  }
+
   private async acceptHours(ctx: BotContext, hours: OpeningHours): Promise<void> {
     const draft = this.draft(ctx);
-    if (!draft.name || !draft.landmark) return this.ask(ctx, 'name');
+    if (!draft.name) return this.ask(ctx, 'name');
+    // Lokatsiya qadami qo'shilishidan oldingi qoralama — lokatsiyani so'raymiz
+    if (draft.lat === undefined) return this.ask(ctx, 'location');
+    if (!draft.landmark) return this.ask(ctx, 'landmark');
     this.saveDraft(ctx, { ...draft, open: hours.openHour, close: hours.closeHour });
     // TZ EC-O3: yarim tundan o'tadigan vaqt aniq ko'rsatiladi
     await ctx.reply(catalogMessages[ctx.lang].hoursChosen(hours.format(), hours.crossesMidnight));
@@ -282,6 +315,7 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     if (!draft.name || !draft.landmark || draft.open === undefined || draft.close === undefined) {
       return this.ask(ctx, 'name');
     }
+    if (draft.lat === undefined || draft.lng === undefined) return this.ask(ctx, 'location');
     // Idempotentlik: "Ha" ikki marta bosilsa, ikkinchisida qoralama yo'q — ikkinchi stadion yaratilmaydi
     this.saveDraft(ctx, undefined);
     ctx.session.awaiting = undefined;
@@ -294,11 +328,17 @@ export class OwnerOnboardingBotFeature implements BotFeature {
       actor: actorOf(ctx),
       name: draft.name,
       landmarkText: draft.landmark,
+      location: GeoPoint.of(draft.lat, draft.lng),
       hours: OpeningHours.of(draft.open, draft.close),
       pricePerHour: Money.of(amount),
       asApplicant: applicant,
     });
     if (!result.ok) {
+      if (result.error === 'OUTSIDE_COVERAGE') {
+        this.saveDraft(ctx, { ...draft, lat: undefined, lng: undefined });
+        await ctx.reply(m.outsideCoverage);
+        return this.ask(ctx, 'location');
+      }
       this.saveDraft(ctx, { ...draft, step: 'price' });
       const text = {
         CITY_REQUIRED: m.cityRequired,
@@ -340,6 +380,8 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     ctx.session.awaiting = { kind: ONB };
     const cancel = new Keyboard().text(coreMessages[ctx.lang].cancel).resized().oneTime();
     if (step === 'name') return void (await ctx.reply(m.askName, { reply_markup: cancel }));
+    if (step === 'location')
+      return void (await ctx.reply(m.askLocation, { reply_markup: locationKeyboard(ctx) }));
     if (step === 'landmark') return void (await ctx.reply(m.askLandmark, { reply_markup: cancel }));
     if (step === 'customHours')
       return void (await ctx.reply(m.askCustomHours, { reply_markup: cancel }));
@@ -364,10 +406,23 @@ export class OwnerOnboardingBotFeature implements BotFeature {
         : '🆕 Yangi stadion — tasdiqlash kerak',
       '',
       `🏟 ${venue.name} · 🔗 ${venue.slug}`,
+      ...(await this.areaLines(venue)),
       `📍 ${venue.landmarkText}`,
       ...(extra ? [`🕒 ${extra.hours}`, `💰 ${formatSum(extra.amount)} so'm/soat`] : []),
       `👤 ${owner?.displayName ?? '—'} · 📱 ${phone}`,
     ].join('\n');
+  }
+
+  /** Admin kartochkasi: lokatsiyadan aniqlangan hudud va xaritadagi nuqta */
+  private async areaLines(venue: Venue): Promise<string[]> {
+    const city = await this.geography.getCity(venue.cityId as CityId);
+    const district = city?.districts.find((d) => d.id === venue.districtId);
+    const area = [city?.name.uz, district?.name.uz].filter(Boolean).join(' · ');
+    const loc = venue.location;
+    return [
+      ...(area ? [`🗺 ${area}`] : []),
+      ...(loc ? [`🧭 https://maps.google.com/?q=${loc.lat},${loc.lng}`] : []),
+    ];
   }
 
   private async formatDate(instant: Date, cityId: string): Promise<string> {
@@ -385,6 +440,15 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     else delete drafts[ONB];
     ctx.session.drafts = drafts;
   }
+}
+
+function locationKeyboard(ctx: BotContext): Keyboard {
+  return new Keyboard()
+    .requestLocation(catalogMessages[ctx.lang].btnSendLocation)
+    .row()
+    .text(coreMessages[ctx.lang].cancel)
+    .resized()
+    .oneTime();
 }
 
 function reviewKeyboard(venueId: string): InlineKeyboard {

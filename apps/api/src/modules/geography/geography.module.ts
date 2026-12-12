@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GeographyAdminService, GeographyQueries } from './application/geography.service.js';
+import { LocationPlacementService } from './application/location-placement.service.js';
+import { AdminAreaIndex } from './domain/admin-area.js';
 import { CityRepository, LandmarkRepository } from './domain/repositories.js';
 import {
   CITY_MODEL,
@@ -12,10 +14,14 @@ import {
   MongoCityRepository,
   MongoLandmarkRepository,
 } from './infrastructure/mongo-geography.repositories.js';
+import { UzAdminAreaIndex } from './infrastructure/uz-admin-area.index.js';
 import { CitiesController } from './interface/http/cities.controller.js';
 import { GeographyAdminBotFeature } from './interface/telegram/geography-admin.bot.js';
 
-/** Geography (TZ 4.2.1): shaharlar, hududlar, orientirlar. Faqat Admin boshqaradi. */
+/**
+ * Geography (TZ 4.2.1): shaharlar (viloyatlar), hududlar (shahar/tumanlar), orientirlar.
+ * Shahar va hudud stadion lokatsiyasidan avtomatik yaratiladi; orientirlarni Admin boshqaradi.
+ */
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -27,10 +33,13 @@ import { GeographyAdminBotFeature } from './interface/telegram/geography-admin.b
   providers: [
     { provide: CityRepository, useClass: MongoCityRepository },
     { provide: LandmarkRepository, useClass: MongoLandmarkRepository },
+    // ~2 MB chegaralar bir marta, ishga tushishda yuklanadi
+    { provide: AdminAreaIndex, useFactory: () => UzAdminAreaIndex.fromBundledFile() },
     GeographyAdminService,
     GeographyQueries,
+    LocationPlacementService,
     GeographyAdminBotFeature,
   ],
-  exports: [GeographyQueries, GeographyAdminService],
+  exports: [GeographyQueries, GeographyAdminService, LocationPlacementService],
 })
 export class GeographyModule {}

@@ -38,7 +38,7 @@ describe('Player city selection (e2e): TZ CT-4, EC-C1', () => {
     await u.send('/start');
     const out = await u.press('id:lang:uz:new');
     expect(texts(out).at(-1)).toContain('Assalomu alaykum');
-    expect(texts(await u.send('⚙️ Sozlamalar'))[0]).toContain('🏙 Shahar: Olmaliq');
+    expect(texts(await u.send('⚙️ Sozlamalar'))[0]).toContain('🏙 Viloyat: Olmaliq');
   });
 
   it('CT-4: with several cities the new user picks one from the list', async () => {
@@ -46,12 +46,12 @@ describe('Player city selection (e2e): TZ CT-4, EC-C1', () => {
     const u = sim(910_002);
     await u.send('/start');
     const picker = await u.press('id:lang:ru:new');
-    expect(texts(picker).at(-1)).toBe('🏙 Выберите ваш город:');
+    expect(texts(picker).at(-1)).toBe('🏙 Выберите вашу область:');
     const cityButtons = buttons(picker).filter((b) => b?.startsWith('id:city:'));
     expect(cityButtons).toHaveLength(2);
 
     const out = await u.press(cityButtons[1] as string);
-    expect(texts(out)[0]).toMatch(/^✅ Город: /);
+    expect(texts(out)[0]).toMatch(/^✅ Область: /);
     expect(texts(out).at(-1)).toContain('Здравствуйте');
   });
 
@@ -60,6 +60,6 @@ describe('Player city selection (e2e): TZ CT-4, EC-C1', () => {
     const picker = await u.press('id:city');
     const angren = buttons(picker).find((b) => b?.startsWith('id:city:')) as string;
     const out = await u.press(angren);
-    expect(texts(out)[0]).toMatch(/^✅ Shahar: /);
+    expect(texts(out)[0]).toMatch(/^✅ Viloyat: /);
   });
 });

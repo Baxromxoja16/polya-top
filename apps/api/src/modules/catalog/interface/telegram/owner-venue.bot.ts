@@ -23,12 +23,13 @@ import {
   type VenueCardView,
 } from '../../application/catalog.queries.js';
 import {
+  LocationOutsideCoverageError,
   type VenueEdit,
   VenueManagementService,
 } from '../../application/venue-management.service.js';
 import { PITCH_FORMATS, type PitchId, SURFACES } from '../../domain/pitch.js';
 import { AMENITIES, type Amenity, type VenueId } from '../../domain/venue.js';
-import { formatSum } from './catalog.messages.js';
+import { catalogMessages, formatSum } from './catalog.messages.js';
 import { statusLabel } from './owner-onboarding.bot.js';
 import { ownerVenueMessages } from './owner-venue.messages.js';
 import { warnScheduleConflicts } from './schedule-conflicts.view.js';
@@ -174,11 +175,18 @@ export class OwnerVenueBotFeature implements BotFeature {
       if (step?.kind !== EDIT || step.data?.field !== 'location') return next();
       const { latitude, longitude } = ctx.message.location;
       await this.guard(ctx, async () => {
+        try {
+          await this.edit(ctx, step.data?.venueId as string, {
+            kind: 'location',
+            value: GeoPoint.of(latitude, longitude),
+          });
+        } catch (error) {
+          // Kutish holati saqlanadi — egasi to'g'ri lokatsiyani qayta yuborishi mumkin
+          if (error instanceof LocationOutsideCoverageError)
+            return void (await ctx.reply(catalogMessages[ctx.lang].outsideCoverage));
+          throw error;
+        }
         ctx.session.awaiting = undefined;
-        await this.edit(ctx, step.data?.venueId as string, {
-          kind: 'location',
-          value: GeoPoint.of(latitude, longitude),
-        });
         await sendMainMenu(ctx, ownerVenueMessages[ctx.lang].saved);
         await this.showVenue(ctx, step.data?.venueId as string, true);
       });

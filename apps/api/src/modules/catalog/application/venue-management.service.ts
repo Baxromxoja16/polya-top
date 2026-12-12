@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   Clock,
+  DomainError,
   type GeoPoint,
   IdGenerator,
   type LocalDate,
@@ -8,7 +9,7 @@ import {
   PhoneNumber,
   zonedParts,
 } from '@polya/shared-kernel';
-import { type CityId, GeographyQueries } from '../../geography/index.js';
+import { type CityId, GeographyQueries, LocationPlacementService } from '../../geography/index.js';
 import {
   AvailabilityService,
   type DaySelector,
@@ -48,6 +49,11 @@ export type PitchEdit =
   | { kind: 'lighting'; value: boolean }
   | { kind: 'size'; value: string | null };
 
+/** Yangi lokatsiya O'zbekiston hududida emas */
+export class LocationOutsideCoverageError extends DomainError {
+  readonly code = 'LOCATION_OUTSIDE_COVERAGE';
+}
+
 export interface EditOutcome {
   venue: Venue;
   /** TZ EC-O5: tasdiqlangan stadion nomi/orientiri o'zgardi — admin'ga xabar */
@@ -65,6 +71,7 @@ export class VenueManagementService {
     private readonly geography: GeographyQueries,
     private readonly features: FeatureGate,
     private readonly availability: AvailabilityService,
+    private readonly placement: LocationPlacementService,
   ) {}
 
   // --- Admin ko'rigi (TZ VC-1, AD-1) ---
@@ -132,9 +139,22 @@ export class VenueManagementService {
         venue.setLandmark(change.value, now);
         notifyAdmins = venue.isPublic;
         break;
-      case 'location':
-        venue.setLocation(change.value, now);
+      case 'location': {
+        // Pin boshqa shahar/tumanga ko'chsa — stadion ham o'sha hududga o'tadi
+        const placed = await this.placement.place(change.value);
+        if (!placed.ok) throw new LocationOutsideCoverageError('Location is outside coverage');
+        const movedCity = placed.value.cityId !== venue.cityId;
+        venue.relocate(
+          {
+            location: change.value,
+            cityId: placed.value.cityId,
+            districtId: placed.value.districtId,
+          },
+          now,
+        );
+        notifyAdmins = venue.isPublic && movedCity;
         break;
+      }
       case 'district':
         venue.setDistrict(change.value, now);
         break;

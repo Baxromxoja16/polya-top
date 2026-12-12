@@ -24,11 +24,15 @@ export interface District {
   readonly id: DistrictId;
   readonly name: LocalizedText;
   readonly isActive: boolean;
+  /** Tashqi ma'muriy hudud kaliti (masalan `osm:r7726941`) — lokatsiyadan avtomatik yaratilganlarda */
+  readonly externalRef: string | null;
 }
 
 export interface CityProps {
   slug: string;
   name: LocalizedText;
+  /** Tashqi ma'muriy hudud kaliti (viloyat, masalan `osm:r196251`); admin qo'shgan eski shaharlarda null */
+  externalRef: string | null;
   timezone: string;
   center: GeoPoint | null;
   isActive: boolean;
@@ -42,7 +46,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const DEFAULT_TIMEZONE = 'Asia/Tashkent';
 
 /**
- * Shahar (TZ 4.2.1). Faqat Admin yaratadi va boshqaradi; hududlar shahar ichida (CT-3).
+ * Shahar (TZ 4.2.1) — amalda viloyat; hududlar (CT-3) — uning shahar/tumanlari.
+ * Stadion lokatsiyasidan avtomatik yaratiladi (`externalRef` bilan) yoki Admin qo'shadi.
  * Hudud o'chirilmaydi, faqat nofaol qilinadi — unga bog'langan stadionlar bo'lishi mumkin (EC-C5).
  */
 export class City extends AggregateRoot<CityId> {
@@ -60,6 +65,7 @@ export class City extends AggregateRoot<CityId> {
     timezone?: string;
     center?: GeoPoint | null;
     order?: number;
+    externalRef?: string | null;
     now: Date;
   }): City {
     if (!SLUG.test(params.slug) || params.slug.length > 40) {
@@ -74,6 +80,7 @@ export class City extends AggregateRoot<CityId> {
       {
         slug: params.slug,
         name: params.name,
+        externalRef: params.externalRef ?? null,
         timezone,
         center: params.center ?? null,
         isActive: true,
@@ -95,6 +102,9 @@ export class City extends AggregateRoot<CityId> {
   }
   get name(): LocalizedText {
     return this.#props.name;
+  }
+  get externalRef(): string | null {
+    return this.#props.externalRef;
   }
   get timezone(): string {
     return this.#props.timezone;
@@ -125,14 +135,33 @@ export class City extends AggregateRoot<CityId> {
     return this.#props.districts.find((d) => d.id === id);
   }
 
-  addDistrict(params: { id: DistrictId; name: LocalizedText; now: Date }): District {
+  districtByRef(externalRef: string): District | undefined {
+    return this.#props.districts.find((d) => d.externalRef === externalRef);
+  }
+
+  addDistrict(params: {
+    id: DistrictId;
+    name: LocalizedText;
+    externalRef?: string | null;
+    now: Date;
+  }): District {
     const key = normalizeSearchText(params.name.uz);
-    if (this.#props.districts.some((d) => normalizeSearchText(d.name.uz) === key)) {
+    const ref = params.externalRef ?? null;
+    if (
+      this.#props.districts.some(
+        (d) => normalizeSearchText(d.name.uz) === key || (ref !== null && d.externalRef === ref),
+      )
+    ) {
       throw new DuplicateDistrictError('District with this name already exists', {
         name: params.name.uz,
       });
     }
-    const district: District = { id: params.id, name: params.name, isActive: true };
+    const district: District = {
+      id: params.id,
+      name: params.name,
+      isActive: true,
+      externalRef: ref,
+    };
     this.#props.districts = [...this.#props.districts, district];
     this.touch(params.now);
     return district;

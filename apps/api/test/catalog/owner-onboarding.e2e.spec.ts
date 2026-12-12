@@ -14,8 +14,10 @@ import { createTestApp, type Infra, startInfra } from '../support/test-app.js';
 const ADMIN = 940_001;
 const OWNER = 940_002;
 const OWNER_LABEL = '🏟 Stadion egasiman';
+/** Olmaliq markazi — Toshkent viloyati → Olmaliq shahri */
+const OLMALIQ = { lat: 40.8447, lng: 69.5983 };
 
-describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
+describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3, location → area', () => {
   let infra: Infra;
   let app: NestFastifyApplication;
   let calls: ApiCall[];
@@ -61,7 +63,30 @@ describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
     const out = await owner.press('cat:new');
     expect(texts(out)[0]).toContain('tugallanmagan stadion bor: «Olmaliq Arena»');
     const resumed = await owner.press('cat:onb:resume');
-    expect(texts(resumed)[0]).toMatch(/^2\/4\. Orientir/);
+    expect(texts(resumed)[0]).toMatch(/^2\/5\. 📍 Stadion lokatsiyasini yuboring/);
+    // Telegram "lokatsiya yuborish" tugmasi
+    const asked = resumed.find((c) => c.method === 'sendMessage');
+    const keyboard = asked?.payload.reply_markup?.keyboard as { request_location?: boolean }[][];
+    expect(keyboard?.[0]?.[0]?.request_location).toBe(true);
+  });
+
+  it('location must be a Telegram location, not text', async () => {
+    expect(texts(await owner.send('Olmaliq, 5-mikrorayon'))[0]).toContain('matn bilan emas');
+  });
+
+  it('a location outside Uzbekistan is refused and asked again', async () => {
+    const out = await owner.sendLocation(43.24, 76.9); // Olmaota
+    expect(texts(out)[0]).toContain("O'zbekiston hududida emas");
+  });
+
+  it('the region and city/district are detected from the location', async () => {
+    const out = await owner.sendLocation(OLMALIQ.lat, OLMALIQ.lng);
+    expect(texts(out)[0]).toBe('✅ Joylashuv: Toshkent viloyati · Olmaliq shahri');
+    expect(texts(out)[1]).toMatch(/^3\/5\. Orientir/);
+    // Hali bazaga yozilmaydi — stadion yuborilganda yaratiladi
+    expect(await db.collection('cities').countDocuments({ externalRef: { $type: 'string' } })).toBe(
+      0,
+    );
   });
 
   it('validates landmark (EC-O4)', async () => {
@@ -78,7 +103,7 @@ describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
     ]);
     const out = await owner.press('cat:onb:h:16:2');
     expect(texts(out)[0]).toBe('🕒 Ish vaqti: 16:00–02:00 (yarim tundan keyin ertasi kungacha)');
-    expect(texts(out)[1]).toMatch(/^4\/4\./);
+    expect(texts(out)[1]).toMatch(/^5\/5\./);
   });
 
   it('EC-O2: "150" asks for confirmation as 150 000', async () => {
@@ -92,13 +117,17 @@ describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
   it('VC-2: confirming submits the venue for review and notifies admins', async () => {
     const out = await owner.press('cat:onb:p:150000');
     expect(texts(out)[0]).toContain('✅ «Olmaliq Arena» yuborildi');
-    expect(texts(out)[0]).toContain('30%');
+    expect(texts(out)[0]).toContain('50%');
 
     const toAdmin = out.filter((c) => c.method === 'sendMessage' && c.payload.chat_id === ADMIN);
     expect(toAdmin).toHaveLength(1);
     expect(toAdmin[0]?.payload.text).toContain('🕒 16:00–02:00');
     expect(toAdmin[0]?.payload.text).toContain("💰 150 000 so'm/soat");
     expect(toAdmin[0]?.payload.text).toContain('📱 +998 90 123 45 67');
+    expect(toAdmin[0]?.payload.text).toContain('🗺 Toshkent viloyati · Olmaliq shahri');
+    expect(toAdmin[0]?.payload.text).toContain(
+      `🧭 https://maps.google.com/?q=${OLMALIQ.lat},${OLMALIQ.lng}`,
+    );
     reviewButtons = buttons(toAdmin);
 
     const venues = await db.collection('venues').find().toArray();
@@ -106,8 +135,16 @@ describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
     expect(venues[0]).toMatchObject({
       name: 'Olmaliq Arena',
       status: 'PENDING_REVIEW',
-      completeness: 30,
+      completeness: 50,
+      location: { type: 'Point', coordinates: [OLMALIQ.lng, OLMALIQ.lat] },
     });
+    // Shahar (viloyat) va hudud (shahar/tuman) avtomatik yaratildi va stadionga biriktirildi
+    const region = await db.collection('cities').findOne({ slug: 'toshkent-viloyati' });
+    expect(region).toMatchObject({ name: { uz: 'Toshkent viloyati' }, isActive: true });
+    expect(region?.districts).toHaveLength(1);
+    expect(region?.districts[0]).toMatchObject({ name: { uz: 'Olmaliq shahri', ru: 'Алмалык' } });
+    expect(venues[0]?.cityId).toEqual(region?._id);
+    expect(venues[0]?.districtId).toEqual(region?.districts[0]._id);
     expect(await db.collection('pitches').countDocuments({ venueId: venues[0]?._id })).toBe(1);
   });
 
@@ -120,7 +157,7 @@ describe('Owner onboarding via bot (e2e): TZ VC-1, VC-2, EC-O1…O3', () => {
     const out = await owner.send(OWNER_LABEL);
     expect(buttons(out)[0]).toMatch(/^cat:v:[0-9a-f]{24}$/);
     const markup = out[0]?.payload.reply_markup?.inline_keyboard?.[0]?.[0]?.text as string;
-    expect(markup).toContain('⏳ tasdiqlanmoqda · Olmaliq Arena · 30%');
+    expect(markup).toContain('⏳ tasdiqlanmoqda · Olmaliq Arena · 50%');
   });
 
   it('VC-1: admin approves → owner is notified and venue becomes public', async () => {

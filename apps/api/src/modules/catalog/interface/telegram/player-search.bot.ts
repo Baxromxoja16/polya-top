@@ -63,9 +63,14 @@ export class PlayerSearchBotFeature implements BotFeature {
       });
     });
 
-    bot.hears([searchMessages.uz.btnByCity, searchMessages.ru.btnByCity], (ctx) =>
-      this.showCities(ctx),
-    );
+    // Eski klaviaturalar (yangilanishdan oldin yuborilgan) ham ishlaydi
+    const byCityLabels = [
+      searchMessages.uz.btnByCity,
+      searchMessages.ru.btnByCity,
+      "🏙 Shahar bo'yicha",
+      '🏙 По городу',
+    ];
+    bot.hears(byCityLabels, (ctx) => this.showCities(ctx));
     // Shahar tanlandi: hududlari bo'lsa — hudud tanlovi, aks holda butun shahar
     bot.callbackQuery(/^cat:scity:([0-9a-f]{24})$/, async (ctx) => {
       await ctx.answerCallbackQuery();

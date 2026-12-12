@@ -2,14 +2,16 @@ import { Injectable } from '@nestjs/common';
 import {
   Clock,
   err,
+  type GeoPoint,
   IdGenerator,
+  type LocalizedText,
   type Money,
   ok,
   PhoneNumber,
   type Result,
   slugify,
 } from '@polya/shared-kernel';
-import { type CityId, GeographyQueries } from '../../geography/index.js';
+import { type CityId, GeographyQueries, LocationPlacementService } from '../../geography/index.js';
 import { type OpeningHours, SchedulingFacade } from '../../scheduling/index.js';
 import { Pitch, type PitchId } from '../domain/pitch.js';
 import { PitchRepository, VenueRepository } from '../domain/repositories.js';
@@ -22,6 +24,11 @@ export interface RegisterVenueInput {
   actor: Actor;
   name: string;
   landmarkText: string;
+  /**
+   * Stadion lokatsiyasi. Berilsa — shahar (viloyat) va hudud (shahar/tuman) shundan aniqlanadi,
+   * bazada bo'lmasa avtomatik yaratiladi. Berilmasa — eski yo'l: egasi profilidagi shahar.
+   */
+  location?: GeoPoint;
   hours: OpeningHours;
   pricePerHour: Money;
   /**
@@ -36,13 +43,24 @@ export interface RegisterVenueOutput {
   pitch: Pitch;
   /** TZ EC-B18: shu shaharda nomi bir xil stadionlar — admin'ga ogohlantirish */
   sameNameVenues: Venue[];
+  /** "Toshkent viloyati · Olmaliq shahri" ko'rsatish uchun */
+  area: { city: LocalizedText; district: LocalizedText | null };
 }
 
-/** CITY_INACTIVE — EC-C2: nofaol shaharda yangi stadion qabul qilinmaydi */
-export type RegisterVenueError = 'NOT_OWNER' | 'PHONE_REQUIRED' | 'CITY_REQUIRED' | 'CITY_INACTIVE';
+/**
+ * CITY_INACTIVE — EC-C2: nofaol shaharda yangi stadion qabul qilinmaydi.
+ * OUTSIDE_COVERAGE — lokatsiya O'zbekiston hududida emas.
+ */
+export type RegisterVenueError =
+  | 'NOT_OWNER'
+  | 'PHONE_REQUIRED'
+  | 'CITY_REQUIRED'
+  | 'CITY_INACTIVE'
+  | 'OUTSIDE_COVERAGE';
 
 /**
- * TZ VC-2, VC-2a: sodda onboarding — nom, orientir, ish vaqti, narx. "1-maydon" avtomatik.
+ * TZ VC-2, VC-2a: sodda onboarding — nom, lokatsiya, orientir, ish vaqti, narx. "1-maydon" avtomatik.
+ * Shahar va hudud lokatsiyadan aniqlanadi (Admin qo'shib o'tirmaydi).
  * Stadion darhol admin ko'rigiga tushadi (PENDING_REVIEW).
  */
 @Injectable()
@@ -54,6 +72,7 @@ export class RegisterVenueUseCase {
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
     private readonly geography: GeographyQueries,
+    private readonly placement: LocationPlacementService,
   ) {}
 
   async execute(
@@ -62,10 +81,9 @@ export class RegisterVenueUseCase {
     const { actor } = input;
     if (!actor.roles.includes('OWNER') && !input.asApplicant) return err('NOT_OWNER');
     if (!actor.phone) return err('PHONE_REQUIRED');
-    if (!actor.cityId) return err('CITY_REQUIRED');
-    const city = await this.geography.getCity(actor.cityId as CityId);
-    if (!city) return err('CITY_REQUIRED');
-    if (!city.isActive) return err('CITY_INACTIVE');
+    const place = await this.resolvePlace(input);
+    if (!place.ok) return place;
+    const { cityId, districtId, area } = place.value;
 
     const now = this.clock.now();
     const venueId = this.ids.next() as VenueId;
@@ -75,7 +93,9 @@ export class RegisterVenueUseCase {
       slug: await this.uniqueSlug(input.name, venueId),
       name: input.name,
       landmarkText: input.landmarkText,
-      cityId: actor.cityId,
+      cityId,
+      districtId,
+      location: input.location ?? null,
       ownerPhone: PhoneNumber.parse(actor.phone),
       now,
     });
@@ -92,7 +112,36 @@ export class RegisterVenueUseCase {
     await this.pitches.save(pitch);
     await this.venues.save(venue);
     const sameNameVenues = await this.venues.findSameName(venue.cityId, venue.name, venueId);
-    return ok({ venue, pitch, sameNameVenues });
+    return ok({ venue, pitch, sameNameVenues, area });
+  }
+
+  private async resolvePlace(input: RegisterVenueInput): Promise<
+    Result<
+      {
+        cityId: string;
+        districtId: string | null;
+        area: RegisterVenueOutput['area'];
+      },
+      RegisterVenueError
+    >
+  > {
+    if (input.location) {
+      const placed = await this.placement.place(input.location);
+      if (!placed.ok) return err(placed.error);
+      const p = placed.value;
+      if (!p.cityIsActive) return err('CITY_INACTIVE');
+      return ok({
+        cityId: p.cityId,
+        districtId: p.districtId,
+        area: { city: p.cityName, district: p.districtName },
+      });
+    }
+    const { cityId } = input.actor;
+    if (!cityId) return err('CITY_REQUIRED');
+    const city = await this.geography.getCity(cityId as CityId);
+    if (!city) return err('CITY_REQUIRED');
+    if (!city.isActive) return err('CITY_INACTIVE');
+    return ok({ cityId, districtId: null, area: { city: city.name, district: null } });
   }
 
   private async uniqueSlug(name: string, venueId: string): Promise<string> {

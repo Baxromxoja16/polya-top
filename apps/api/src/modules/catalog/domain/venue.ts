@@ -46,7 +46,7 @@ export interface VenueProps {
   ownerId: string;
   slug: string;
   name: string;
-  /** Orientir — majburiy, lokatsiya o'rnini bosadi (TZ VC-2) */
+  /** Orientir — majburiy, odamlar uchun matnli yo'l-yo'riq (TZ VC-2) */
   landmarkText: string;
   cityId: string;
   districtId: string | null;
@@ -98,6 +98,9 @@ export class Venue extends AggregateRoot<VenueId> {
     name: string;
     landmarkText: string;
     cityId: string;
+    /** Lokatsiyadan aniqlangan shahar/tuman */
+    districtId?: string | null;
+    location?: GeoPoint | null;
     ownerPhone: PhoneNumber;
     now: Date;
   }): Venue {
@@ -109,8 +112,8 @@ export class Venue extends AggregateRoot<VenueId> {
         name: validName(params.name),
         landmarkText: validLandmark(params.landmarkText),
         cityId: params.cityId,
-        districtId: null,
-        location: null,
+        districtId: params.districtId ?? null,
+        location: params.location ?? null,
         description: null,
         phones: [params.ownerPhone],
         amenities: [],
@@ -325,6 +328,17 @@ export class Venue extends AggregateRoot<VenueId> {
 
   setLocation(location: GeoPoint, now: Date): void {
     this.#p.location = location;
+    this.touch(now);
+  }
+
+  /** Lokatsiya o'zgardi — shahar va hudud ham shu lokatsiyadan qayta aniqlangan. */
+  relocate(
+    place: { location: GeoPoint; cityId: string; districtId: string | null },
+    now: Date,
+  ): void {
+    this.#p.location = place.location;
+    this.#p.cityId = place.cityId;
+    this.#p.districtId = place.districtId;
     this.touch(now);
   }
 
