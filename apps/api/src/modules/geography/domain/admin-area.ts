@@ -1,4 +1,4 @@
-import type { GeoPoint, LocalizedText } from '@polya/shared-kernel';
+import { type GeoPoint, type LocalizedText, normalizeSearchText } from '@polya/shared-kernel';
 
 /** [lng, lat] */
 export type Position = readonly [number, number];
@@ -26,6 +26,23 @@ export interface AdminAreaHit {
  */
 export abstract class AdminAreaIndex {
   abstract locate(point: GeoPoint): AdminAreaHit | null;
+  /**
+   * Nom bo'yicha ("Olmaliq", "Алмалык", "Piskent tumani", "Samarqand viloyati").
+   * Shahar → tuman → viloyat tartibida; bir xil darajada bir nechta mos kelsa — `null` (taxmin qilinmaydi).
+   */
+  abstract findByName(name: string): AdminAreaHit | null;
+}
+
+// normalizeSearchText'dan keyin (lotin, tinish belgilarisiz): "Olmaliq sh." → "olmaliq sh"
+const NAME_SUFFIX =
+  /\s+(shahri|shahar|sh|tumani|tuman|t|viloyati|viloyat|vil|respublikasi|gorod|rayon|oblast)$/;
+const NAME_PREFIX = /^(g|gorod|shahar|sh)\s+/;
+
+/** Taqqoslash kaliti: transliteratsiya qilingan, qo'shimchasiz ("Olmaliq shahri" ≡ "olmaliq") */
+export function areaNameKey(name: string): string {
+  let key = normalizeSearchText(name);
+  for (let i = 0; i < 2; i++) key = key.replace(NAME_SUFFIX, '').replace(NAME_PREFIX, '').trim();
+  return key;
 }
 
 // ---------- sof geometriya (indeks implementatsiyalari uchun) ----------

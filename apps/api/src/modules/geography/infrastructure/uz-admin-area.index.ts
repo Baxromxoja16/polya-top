@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { GeoPoint, type LocalizedText } from '@polya/shared-kernel';
+import { GeoPoint, type LocalizedText, normalizeSearchText } from '@polya/shared-kernel';
 import {
   type AdminAreaHit,
   AdminAreaIndex,
   type AdminAreaKind,
+  areaNameKey,
   type BBox,
   bboxOf,
   distanceToPolygonsMeters,
@@ -56,6 +57,11 @@ export class UzAdminAreaIndex extends AdminAreaIndex {
   readonly #regions: Map<string, Area>;
   readonly #districts: DistrictArea[];
   readonly #cityPoints: AdminAreasData['cityPoints'];
+  /** areaNameKey → mos keladigan hududlar (shahar, tuman, viloyat alohida) */
+  readonly #byName = new Map<
+    string,
+    { city: AdminAreaHit[]; district: AdminAreaHit[]; region: AdminAreaHit[] }
+  >();
 
   constructor(data: AdminAreasData) {
     super();
@@ -68,6 +74,41 @@ export class UzAdminAreaIndex extends AdminAreaIndex {
       area: polygonsArea(d.polygons),
     }));
     this.#cityPoints = data.cityPoints;
+    const add = (
+      names: LocalizedText,
+      tier: 'city' | 'district' | 'region',
+      hit: AdminAreaHit | null,
+    ) => {
+      if (!hit) return;
+      for (const key of new Set([areaNameKey(names.uz), areaNameKey(names.ru)])) {
+        if (!key) continue;
+        const entry = this.#byName.get(key) ?? { city: [], district: [], region: [] };
+        if (!entry[tier].some((h) => sameHit(h, hit))) entry[tier].push(hit);
+        this.#byName.set(key, entry);
+      }
+    };
+    for (const d of this.#districts)
+      add(d.name, d.kind === 'CITY' ? 'city' : 'district', this.hit(d.regionRef, d));
+    for (const c of this.#cityPoints)
+      add(c.name, 'city', this.hit(c.regionRef, { ...c, kind: 'CITY' }));
+    for (const r of this.#regions.values()) add(r.name, 'region', this.hit(r.ref, null));
+  }
+
+  findByName(name: string): AdminAreaHit | null {
+    const entry = this.#byName.get(areaNameKey(name));
+    if (!entry) return null;
+    // Nomdagi qo'shimcha qaysi darajani nazarda tutganini aytadi: "Samarqand viloyati" — shahar emas
+    const n = normalizeSearchText(name);
+    const order = /(viloyat|viloyati|vil|oblast|respublikasi)$/.test(n)
+      ? [entry.region, entry.city, entry.district]
+      : /(tuman|tumani|rayon)$/.test(n)
+        ? [entry.district, entry.city, entry.region]
+        : [entry.city, entry.district, entry.region];
+    for (const tier of order) {
+      if (tier.length === 1) return tier[0] as AdminAreaHit;
+      if (tier.length > 1) return null; // noaniq — taxmin qilmaymiz
+    }
+    return null;
   }
 
   static fromBundledFile(): UzAdminAreaIndex {
@@ -134,3 +175,6 @@ export class UzAdminAreaIndex extends AdminAreaIndex {
     return best;
   }
 }
+
+const sameHit = (a: AdminAreaHit, b: AdminAreaHit) =>
+  a.region.ref === b.region.ref && a.district?.ref === b.district?.ref;

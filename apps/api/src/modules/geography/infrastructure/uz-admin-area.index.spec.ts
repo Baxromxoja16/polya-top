@@ -48,6 +48,32 @@ describe('UzAdminAreaIndex (bundled OSM boundaries)', () => {
     expect(a?.district?.kind).toBe('CITY');
   });
 
+  describe('findByName (legacy admin-created cities)', () => {
+    const named = (n: string) => {
+      const hit = index.findByName(n);
+      return hit ? `${hit.region.name.uz} → ${hit.district?.name.uz ?? '—'}` : null;
+    };
+    it.each([
+      ['Olmaliq', 'Toshkent viloyati → Olmaliq shahri'],
+      ['Алмалык', 'Toshkent viloyati → Olmaliq shahri'],
+      ['Olmaliq sh.', 'Toshkent viloyati → Olmaliq shahri'],
+      ['г. Чирчик', 'Toshkent viloyati → Chirchiq shahri'],
+      ['Toshkent', 'Toshkent viloyati → Toshkent shahri'],
+      ['Ташкент', 'Toshkent viloyati → Toshkent shahri'],
+      ['Angren', 'Toshkent viloyati → Angren shahri'],
+      ['Piskent', 'Toshkent viloyati → Piskent tumani'],
+      ['Namangan', 'Namangan viloyati → Namangan shahri'],
+      ['Buxoro', 'Buxoro viloyati → Buxoro shahri'],
+      ['Samarqand viloyati', 'Samarqand viloyati → —'],
+    ])('%s', (name, expected) => {
+      expect(named(name)).toBe(expected);
+    });
+    it('unknown names are not guessed', () => {
+      expect(named('Xyzabad')).toBeNull();
+      expect(named('')).toBeNull();
+    });
+  });
+
   it('points outside Uzbekistan are not covered', () => {
     expect(where(43.24, 76.9)).toBeNull(); // Olmaota
     expect(where(41.7151, 44.8271)).toBeNull(); // Tbilisi

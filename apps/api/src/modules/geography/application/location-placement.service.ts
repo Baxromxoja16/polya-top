@@ -51,13 +51,23 @@ export class LocationPlacementService {
     return this.index.locate(point);
   }
 
+  /** Eski (admin qo'shgan) shahar nomidan hudud: "Olmaliq" → Toshkent viloyati · Olmaliq shahri */
+  findByName(name: LocalizedText): AdminAreaHit | null {
+    return this.index.findByName(name.uz) ?? this.index.findByName(name.ru);
+  }
+
   async place(point: GeoPoint): Promise<Result<Placement, PlacementError>> {
     const hit = this.index.locate(point);
     if (!hit) return err('OUTSIDE_COVERAGE');
+    return ok(await this.ensureArea(hit));
+  }
+
+  /** Aniqlangan hudud uchun shahar/hudud yozuvlarini topadi yoki yaratadi (idempotent). */
+  async ensureArea(hit: AdminAreaHit): Promise<Placement> {
     // Ikki owner bir vaqtda yangi viloyat/tumanga stadion qo'shsa — biri yaratadi, ikkinchisi qayta o'qiydi
     for (let attempt = 1; ; attempt++) {
       try {
-        return ok(await this.ensure(hit));
+        return await this.ensure(hit);
       } catch (error) {
         const raced =
           error instanceof CityRefTakenError || error instanceof ConcurrencyConflictError;

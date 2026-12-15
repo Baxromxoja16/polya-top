@@ -33,6 +33,9 @@ class FakeIndex extends AdminAreaIndex {
   locate(): AdminAreaHit | null {
     return this.hit;
   }
+  findByName(): AdminAreaHit | null {
+    return this.hit;
+  }
 }
 
 /** Mongo kabi: saqlashda versiyani tekshiradi, nusxa qaytaradi */

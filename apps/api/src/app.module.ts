@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
+import { MigrationsModule } from './migrations/migrations.module.js';
 import { AdminModule } from './modules/admin/index.js';
 import { BookingModule } from './modules/booking/index.js';
 import { CatalogModule } from './modules/catalog/index.js';
@@ -44,6 +45,8 @@ import { ClockModule } from './platform/time/clock.module.js';
     MarketingModule,
     AdminModule,
     LineupModule,
+    // Oxirida: barcha modullar indekslarini yaratib bo'lgach ishlaydi
+    MigrationsModule,
   ],
 })
 export class AppModule {}
