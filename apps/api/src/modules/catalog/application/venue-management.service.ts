@@ -22,7 +22,7 @@ import {
 import { FeatureGate } from '../../subscription/index.js';
 import { Pitch, type PitchFormat, type PitchId, type Surface } from '../domain/pitch.js';
 import { PitchRepository, VenueRepository } from '../domain/repositories.js';
-import type { Amenity, Venue, VenueId } from '../domain/venue.js';
+import type { Amenity, LocationSource, Venue, VenueId } from '../domain/venue.js';
 import {
   type Actor,
   assertCanManage,
@@ -34,7 +34,12 @@ import {
 export type VenueEdit =
   | { kind: 'name'; value: string }
   | { kind: 'landmark'; value: string }
-  | { kind: 'location'; value: GeoPoint }
+  | {
+      kind: 'location';
+      value: GeoPoint;
+      source?: LocationSource | null;
+      accuracyM?: number | null;
+    }
   | { kind: 'district'; value: string | null }
   | { kind: 'description'; value: string | null }
   | { kind: 'phones'; value: string[] }
@@ -146,7 +151,11 @@ export class VenueManagementService {
         const movedCity = placed.value.cityId !== venue.cityId;
         venue.relocate(
           {
-            location: change.value,
+            pin: {
+              location: change.value,
+              source: change.source ?? null,
+              accuracyM: change.accuracyM ?? null,
+            },
             cityId: placed.value.cityId,
             districtId: placed.value.districtId,
           },

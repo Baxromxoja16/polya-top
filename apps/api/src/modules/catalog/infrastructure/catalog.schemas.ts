@@ -1,7 +1,12 @@
 import type { GeoJsonPoint } from '@polya/shared-kernel';
 import { Schema, type Types } from 'mongoose';
 import type { PitchFormat, PitchStatus, Surface } from '../domain/pitch.js';
-import type { Amenity, VenueStatus } from '../domain/venue.js';
+import {
+  type Amenity,
+  LOCATION_SOURCES,
+  type LocationSource,
+  type VenueStatus,
+} from '../domain/venue.js';
 
 export const VENUE_MODEL = 'Venue';
 export const PITCH_MODEL = 'Pitch';
@@ -15,6 +20,9 @@ export interface VenueDocument {
   cityId: Types.ObjectId;
   districtId: Types.ObjectId | null;
   location: GeoJsonPoint | null;
+  /** Eski hujjatlarda yo'q */
+  locationSource?: LocationSource | null;
+  locationAccuracyM?: number | null;
   description: string | null;
   phones: string[];
   amenities: Amenity[];
@@ -54,6 +62,8 @@ export const VenueSchema = new Schema<VenueDocument>(
     cityId: { type: Schema.Types.ObjectId, required: true },
     districtId: { type: Schema.Types.ObjectId, default: null },
     location: { type: Point, default: null },
+    locationSource: { type: String, enum: [...LOCATION_SOURCES, null], default: null },
+    locationAccuracyM: { type: Number, default: null },
     description: { type: String, default: null },
     phones: { type: [String], default: [] },
     amenities: { type: [String], default: [] },

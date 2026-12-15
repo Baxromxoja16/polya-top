@@ -51,7 +51,11 @@ export const ownerVenueMessages = defineMessages(
 
     askName: 'Yangi nomni yozing:',
     askLandmark: 'Yangi orientirni yozing:',
-    askLocation: '📍 Lokatsiyani yuboring: 📎 → Lokatsiya (yoki stadion turgan joyda turib).',
+    askLocation:
+      '📍 Stadion qayerda?\n' +
+      '• Stadion yonidamisiz — «📍 Men hozir stadiondaman» tugmasini bosing.\n' +
+      "• Boshqa joydamisiz — 📎 → Lokatsiya → pinni stadion ustiga qo'ying → Yuborish.\n" +
+      '• Yoki Google / Yandex / 2GIS xarita havolasini tashlang.',
     askPhotos: (left: number) =>
       `🖼 Rasmlarni yuboring (yana ${left} ta mumkin). Tugatgach «✅ Tayyor» bosing.`,
     askDescription: "Qisqa tavsif yozing (1000 belgigacha). O'chirish uchun «-» yuboring:",
@@ -126,7 +130,11 @@ export const ownerVenueMessages = defineMessages(
 
     askName: 'Напишите новое название:',
     askLandmark: 'Напишите новый ориентир:',
-    askLocation: '📍 Отправьте локацию: 📎 → Локация (или находясь на стадионе).',
+    askLocation:
+      '📍 Где стадион?\n' +
+      '• Вы рядом со стадионом — нажмите «📍 Я сейчас на стадионе».\n' +
+      '• Вы в другом месте — 📎 → Геопозиция → поставьте метку на стадион → Отправить.\n' +
+      '• Или пришлите ссылку Google / Яндекс / 2GIS.',
     askPhotos: (left) => `🖼 Отправьте фото (можно ещё ${left}). Затем нажмите «✅ Готово».`,
     askDescription: 'Напишите короткое описание (до 1000 символов). Чтобы удалить, отправьте «-»:',
     askPhones: 'Напишите номера через запятую (1–3), например: +998901234567, +998935554433',

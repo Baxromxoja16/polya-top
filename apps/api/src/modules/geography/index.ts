@@ -11,6 +11,7 @@ export {
   type Placement,
   type PlacementError,
 } from './application/location-placement.service.js';
+export { type MapLinkRead, MapLinkReader, RedirectProbe } from './application/map-link.js';
 export type { AdminAreaHit } from './domain/admin-area.js';
 export type { CityId, DistrictId } from './domain/city.js';
 export type { LandmarkId } from './domain/landmark.js';

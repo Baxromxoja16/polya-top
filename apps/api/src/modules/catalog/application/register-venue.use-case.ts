@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   Clock,
   err,
-  type GeoPoint,
   IdGenerator,
   type LocalizedText,
   type Money,
@@ -15,7 +14,7 @@ import { type CityId, GeographyQueries, LocationPlacementService } from '../../g
 import { type OpeningHours, SchedulingFacade } from '../../scheduling/index.js';
 import { Pitch, type PitchId } from '../domain/pitch.js';
 import { PitchRepository, VenueRepository } from '../domain/repositories.js';
-import { Venue, type VenueId } from '../domain/venue.js';
+import { Venue, type VenueId, type VenuePin } from '../domain/venue.js';
 import type { Actor } from './actor.js';
 
 export const DEFAULT_PITCH_NAME = '1-maydon';
@@ -23,12 +22,16 @@ export const DEFAULT_PITCH_NAME = '1-maydon';
 export interface RegisterVenueInput {
   actor: Actor;
   name: string;
-  landmarkText: string;
   /**
-   * Stadion lokatsiyasi. Berilsa — shahar (viloyat) va hudud (shahar/tuman) shundan aniqlanadi,
+   * Orientir — ixtiyoriy (egasi o'tkazib yuborishi mumkin). Berilmasa, lokatsiyadan aniqlangan
+   * hudud nomi qo'yiladi ("Olmaliq shahri, Toshkent viloyati"); egasi keyin tahrirlaydi.
+   */
+  landmarkText?: string | null;
+  /**
+   * Stadion nuqtasi. Berilsa — shahar (viloyat) va hudud (shahar/tuman) shundan aniqlanadi,
    * bazada bo'lmasa avtomatik yaratiladi. Berilmasa — eski yo'l: egasi profilidagi shahar.
    */
-  location?: GeoPoint;
+  pin?: VenuePin;
   hours: OpeningHours;
   pricePerHour: Money;
   /**
@@ -92,10 +95,10 @@ export class RegisterVenueUseCase {
       ownerId: actor.userId,
       slug: await this.uniqueSlug(input.name, venueId),
       name: input.name,
-      landmarkText: input.landmarkText,
+      landmarkText: input.landmarkText?.trim() || areaLandmark(area),
       cityId,
       districtId,
-      location: input.location ?? null,
+      pin: input.pin ?? null,
       ownerPhone: PhoneNumber.parse(actor.phone),
       now,
     });
@@ -125,8 +128,8 @@ export class RegisterVenueUseCase {
       RegisterVenueError
     >
   > {
-    if (input.location) {
-      const placed = await this.placement.place(input.location);
+    if (input.pin) {
+      const placed = await this.placement.place(input.pin.location);
       if (!placed.ok) return err(placed.error);
       const p = placed.value;
       if (!p.cityIsActive) return err('CITY_INACTIVE');
@@ -152,4 +155,9 @@ export class RegisterVenueUseCase {
     }
     return `${base}-${venueId.slice(-6)}`;
   }
+}
+
+/** Orientir berilmaganda: "Olmaliq shahri, Toshkent viloyati" (o'zbekcha — orientir bitta matn) */
+export function areaLandmark(area: RegisterVenueOutput['area']): string {
+  return [area.district?.uz, area.city.uz].filter(Boolean).join(', ');
 }

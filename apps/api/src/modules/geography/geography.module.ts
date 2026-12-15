@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GeographyAdminService, GeographyQueries } from './application/geography.service.js';
 import { LocationPlacementService } from './application/location-placement.service.js';
+import { MapLinkReader, RedirectProbe } from './application/map-link.js';
 import { AdminAreaIndex } from './domain/admin-area.js';
 import { CityRepository, LandmarkRepository } from './domain/repositories.js';
+import { FetchRedirectProbe } from './infrastructure/fetch-redirect.probe.js';
 import {
   CITY_MODEL,
   CitySchema,
@@ -38,8 +40,10 @@ import { GeographyAdminBotFeature } from './interface/telegram/geography-admin.b
     GeographyAdminService,
     GeographyQueries,
     LocationPlacementService,
+    { provide: RedirectProbe, useClass: FetchRedirectProbe },
+    MapLinkReader,
     GeographyAdminBotFeature,
   ],
-  exports: [GeographyQueries, GeographyAdminService, LocationPlacementService],
+  exports: [GeographyQueries, GeographyAdminService, LocationPlacementService, MapLinkReader],
 })
 export class GeographyModule {}

@@ -77,7 +77,7 @@ describe('Location → region/district placement (e2e)', () => {
       actor: owner,
       name: 'Samarqand Arena',
       landmarkText: 'Registon yonida, bozor orqasida',
-      location: SAMARQAND,
+      pin: { location: SAMARQAND, source: 'GPS', accuracyM: 12.4 },
       hours: OpeningHours.of(8, 0),
       pricePerHour: Money.of(200_000),
     });
@@ -86,6 +86,21 @@ describe('Location → region/district placement (e2e)', () => {
     expect(r.value.area.city.uz).toBe('Samarqand viloyati');
     expect(r.value.area.district?.uz).toBe('Samarqand shahri');
     expect(r.value.venue.completeness()).toBe(50);
+    const doc = await db.collection('venues').findOne({ name: 'Samarqand Arena' });
+    expect(doc).toMatchObject({ locationSource: 'GPS', locationAccuracyM: 12 });
+  });
+
+  it('a skipped landmark falls back to the detected area name', async () => {
+    const r = await app.get(RegisterVenueUseCase).execute({
+      actor: owner,
+      name: 'Orientirsiz Arena',
+      landmarkText: null,
+      pin: { location: SAMARQAND, source: 'MAP' },
+      hours: OpeningHours.of(8, 0),
+      pricePerHour: Money.of(200_000),
+    });
+    expect(r.ok && r.value.venue.landmarkText).toBe('Samarqand shahri, Samarqand viloyati');
+    expect(r.ok && r.value.venue.locationSource).toBe('MAP');
   });
 
   it('outside Uzbekistan the venue is refused and nothing is created', async () => {
@@ -94,7 +109,7 @@ describe('Location → region/district placement (e2e)', () => {
       actor: owner,
       name: 'Almaty Arena',
       landmarkText: 'Qozog‘iston, Olmaota',
-      location: GeoPoint.of(43.24, 76.9),
+      pin: { location: GeoPoint.of(43.24, 76.9), source: 'MAP' },
       hours: OpeningHours.of(8, 0),
       pricePerHour: Money.of(200_000),
     });
