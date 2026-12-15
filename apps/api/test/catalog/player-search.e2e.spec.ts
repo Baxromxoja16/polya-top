@@ -7,7 +7,13 @@ import type { Actor } from '../../src/modules/catalog/application/actor.js';
 import { RegisterVenueUseCase } from '../../src/modules/catalog/application/register-venue.use-case.js';
 import { VenueManagementService } from '../../src/modules/catalog/application/venue-management.service.js';
 import type { VenueId } from '../../src/modules/catalog/domain/venue.js';
-import { type CityView, GeographyAdminService } from '../../src/modules/geography/index.js';
+import {
+  type CityId,
+  type CityView,
+  GeographyAdminService,
+  GeographyQueries,
+  LocationPlacementService,
+} from '../../src/modules/geography/index.js';
 import { OpeningHours } from '../../src/modules/scheduling/index.js';
 import { FeatureGate } from '../../src/modules/subscription/index.js';
 import {
@@ -42,8 +48,10 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
       { bot: test.bot },
     );
     const geo = app.get(GeographyAdminService);
-    city = await geo.createCity({ name: localizedText({ uz: 'Olmaliq', ru: 'Алмалык' }) });
-    city = await geo.addDistrict(city.id, localizedText({ uz: 'Markaz', ru: 'Центр' }));
+    // Shahar (viloyat) va hudud (shahar) lokatsiyadan: Toshkent viloyati → Olmaliq shahri
+    const placed = await app.get(LocationPlacementService).place(at(0));
+    if (!placed.ok) throw new Error(placed.error);
+    city = (await app.get(GeographyQueries).getCity(placed.value.cityId as CityId)) as CityView;
     for (const [uz, ru] of [
       ['Markaziy bozor', 'Центральный рынок'],
       ['Dehqon bozori', 'Дехканский рынок'],
@@ -74,6 +82,7 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
       });
       if (!r.ok) throw new Error(r.error);
       const id = r.value.venue.id as VenueId;
+      // Lokatsiya — shahar/tuman ham shundan; hamma stadionlar bitta hududda bo'lsin
       if (km !== null) await manage.edit(owner, id, { kind: 'location', value: at(km) });
       await manage.edit(owner, id, { kind: 'district', value: city.districts[0]?.id ?? null });
       if (approve) await manage.approve(admin, id);
@@ -124,29 +133,30 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
     expect(list).not.toContain('Hidden Pending');
   });
 
-  it('VC-4 (b): search by city — the only city goes straight to its districts', async () => {
+  it('VC-4 (b): search by region — the only region goes straight to its cities/districts', async () => {
     const asked = await player.send('📍 Yaqin atrofdagi stadionlar');
-    expect(keyboardLabels(asked)).toContain("🏙 Shahar bo'yicha");
-    const pick = await player.send("🏙 Shahar bo'yicha");
+    expect(keyboardLabels(asked)).toContain("🗺 Hudud bo'yicha");
+    const pick = await player.send("🗺 Hudud bo'yicha");
     expect(buttons(pick)).toContain(`cat:sca:${city.id}`);
     const district = buttons(pick).find((b) => b?.startsWith('cat:scd:')) as string;
-    expect(texts(await player.press(district))[0]).toContain('Markaz hududidagi stadionlar');
+    expect(texts(await player.press(district))[0]).toContain('Olmaliq shahridagi stadionlar');
     const whole = await player.press(`cat:sca:${city.id}`);
-    expect(texts(whole)[0]).toContain('Olmaliq shahridagi stadionlar');
+    expect(texts(whole)[0]).toContain('Toshkent viloyatidagi stadionlar');
   });
 
-  it('VC-4 (b): with several cities the player picks one; a city without districts shows results at once', async () => {
+  it('VC-4 (b): with several regions the player picks one; a region without districts shows results at once', async () => {
     const other = await app
       .get(GeographyAdminService)
       .createCity({ name: localizedText({ uz: 'Ohangaron', ru: 'Ахангаран' }) });
+    // Eski klaviatura yorlig'i ham ishlaydi
     const pick = await player.send("🏙 Shahar bo'yicha");
-    expect(texts(pick)).toContain('Shaharni tanlang:');
+    expect(texts(pick)).toContain('Viloyatni tanlang:');
     expect(buttons(pick)).toEqual(
       expect.arrayContaining([`cat:scity:${city.id}`, `cat:scity:${other.id}`]),
     );
     const out = await player.press(`cat:scity:${other.id}`);
     // Ohangaronda hali stadion yo'q
-    expect(texts(out)[0]).toContain("Bu shaharda hozircha stadion yo'q");
+    expect(texts(out)[0]).toContain("Bu hududda hozircha stadion yo'q");
     await app.get(GeographyAdminService).setCityActive(other.id as CityView['id'], false);
   });
 

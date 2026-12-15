@@ -32,6 +32,23 @@ Hammasi `render.yaml` (Blueprint) da yozilgan.
 4. Tekshirish: `https://<servis>.onrender.com/health` → `{"status":"ok",...}`.
    Bot ishga tushganda webhook o'zi o'rnatiladi.
 
+## Ma'lumotlar migratsiyasi
+
+Migratsiyalar (`apps/api/src/migrations/`) ilova ishga tushganda **o'zi, bir marta** bajariladi —
+qo'lda hech narsa ishga tushirilmaydi. Holati Mongo'dagi `schema_migrations` kolleksiyasida:
+`status: done` va `result` (nima ko'chirildi). Migratsiya yiqilsa, yangi versiya ishga tushmaydi
+(health check o'tmaydi) va Render eski versiyani ishlatishda davom etadi; keyingi deploy'da qayta urinadi.
+
+Deploy'dan oldin: Atlas'da zaxira nusxa (snapshot) oling.
+Deploy'dan keyin: `schema_migrations` dagi `result.skipped` ni ko'ring — u yerda avtomatik
+aniqlab bo'lmagan shaharlar (lokatsiyasiz stadion, markazi yo'q, nomi noma'lum) bo'ladi; ularni admin
+hal qiladi (stadion egasi lokatsiya yuborsa, stadion o'zi to'g'ri hududga o'tadi).
+
+`2026-12-13-legacy-cities-to-regions` — admin qo'lda qo'shgan eski shaharlarni ("Olmaliq") yangi
+modelga o'tkazadi: viloyat → shahar/tuman. Stadionlar (lokatsiyasi bo'yicha), o'yinchilar, orientirlar,
+sbor va marketing yozuvlari ko'chiriladi; eski shahar o'chirilmaydi — nofaol bo'ladi va `migratedTo`
+maydonida qayerga ko'chgani yoziladi.
+
 ## Keep-alive (uxlab qolmaslik)
 
 Free web service 15 daqiqa kiruvchi trafik bo'lmasa uxlaydi — sweep, eslatmalar va BullMQ to'xtaydi.
