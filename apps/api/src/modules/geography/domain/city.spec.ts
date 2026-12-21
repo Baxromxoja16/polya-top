@@ -62,6 +62,26 @@ describe('City', () => {
     expect(city.districts).toHaveLength(1);
   });
 
+  it('auto-created districts are found by external ref and cannot be added twice', () => {
+    const city = olmaliq();
+    city.addDistrict({
+      id: 'd1' as DistrictId,
+      name: localizedText({ uz: 'Olmaliq shahri', ru: 'Алмалык' }),
+      externalRef: 'osm:r7726941',
+      now,
+    });
+    expect(city.districtByRef('osm:r7726941')?.id).toBe('d1');
+    expect(city.districtByRef('osm:r1')).toBeUndefined();
+    expect(() =>
+      city.addDistrict({
+        id: 'd2' as DistrictId,
+        name: localizedText({ uz: 'Boshqa nom', ru: 'x' }),
+        externalRef: 'osm:r7726941',
+        now,
+      }),
+    ).toThrow(DuplicateDistrictError);
+  });
+
   it('EC-C5: districts are deactivated, never removed', () => {
     const city = olmaliq();
     city.addDistrict({

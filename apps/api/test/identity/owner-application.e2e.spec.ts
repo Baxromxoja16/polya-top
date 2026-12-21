@@ -31,10 +31,10 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
   const roles = async (telegramId: number) =>
     (await db.collection('users').findOne({ telegramId }))?.roles;
 
-  /** 1/4 → 4/4: nom, orientir, ish vaqti (tayyor tugma), narx */
+  /** 1/4 → 4/4: nom, lokatsiya (Olmaliq), ish vaqti (tayyor tugma), narx */
   const fillWizard = async (u: TelegramUserSim, name: string) => {
     await u.send(name);
-    await u.send('5-mikrorayon, 21-maktab orqasida');
+    await u.sendLocation(40.8447, 69.5983);
     await u.press('cat:onb:h:8:0');
     return u.send('150000');
   };
@@ -90,7 +90,9 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
     const card = forA[0]?.payload.text as string;
     expect(card).toContain('Stadion egasi arizasi');
     expect(card).toContain('🏟 Olmaliq Arena');
-    expect(card).toContain('📍 5-mikrorayon, 21-maktab orqasida');
+    expect(card).toContain('🗺 Toshkent viloyati · Olmaliq shahri');
+    // Orientir so'ralmaydi — hudud nomi; egasi keyin tahrirlaydi
+    expect(card).toContain('📍 Olmaliq shahri, Toshkent viloyati');
     expect(card).toContain('🕒 08:00–00:00');
     expect(card).toContain("💰 150 000 so'm/soat");
     expect(card).toContain('📱 +998 93 555 11 22');

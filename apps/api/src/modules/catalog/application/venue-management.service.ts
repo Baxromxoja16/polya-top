@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   Clock,
+  DomainError,
   type GeoPoint,
   IdGenerator,
   type LocalDate,
@@ -8,7 +9,7 @@ import {
   PhoneNumber,
   zonedParts,
 } from '@polya/shared-kernel';
-import { type CityId, GeographyQueries } from '../../geography/index.js';
+import { type CityId, GeographyQueries, LocationPlacementService } from '../../geography/index.js';
 import {
   AvailabilityService,
   type DaySelector,
@@ -21,7 +22,7 @@ import {
 import { FeatureGate } from '../../subscription/index.js';
 import { Pitch, type PitchFormat, type PitchId, type Surface } from '../domain/pitch.js';
 import { PitchRepository, VenueRepository } from '../domain/repositories.js';
-import type { Amenity, Venue, VenueId } from '../domain/venue.js';
+import type { Amenity, LocationSource, Venue, VenueId } from '../domain/venue.js';
 import {
   type Actor,
   assertCanManage,
@@ -33,7 +34,12 @@ import {
 export type VenueEdit =
   | { kind: 'name'; value: string }
   | { kind: 'landmark'; value: string }
-  | { kind: 'location'; value: GeoPoint }
+  | {
+      kind: 'location';
+      value: GeoPoint;
+      source?: LocationSource | null;
+      accuracyM?: number | null;
+    }
   | { kind: 'district'; value: string | null }
   | { kind: 'description'; value: string | null }
   | { kind: 'phones'; value: string[] }
@@ -47,6 +53,11 @@ export type PitchEdit =
   | { kind: 'indoor'; value: boolean }
   | { kind: 'lighting'; value: boolean }
   | { kind: 'size'; value: string | null };
+
+/** Yangi lokatsiya O'zbekiston hududida emas */
+export class LocationOutsideCoverageError extends DomainError {
+  readonly code = 'LOCATION_OUTSIDE_COVERAGE';
+}
 
 export interface EditOutcome {
   venue: Venue;
@@ -65,6 +76,7 @@ export class VenueManagementService {
     private readonly geography: GeographyQueries,
     private readonly features: FeatureGate,
     private readonly availability: AvailabilityService,
+    private readonly placement: LocationPlacementService,
   ) {}
 
   // --- Admin ko'rigi (TZ VC-1, AD-1) ---
@@ -132,9 +144,26 @@ export class VenueManagementService {
         venue.setLandmark(change.value, now);
         notifyAdmins = venue.isPublic;
         break;
-      case 'location':
-        venue.setLocation(change.value, now);
+      case 'location': {
+        // Pin boshqa shahar/tumanga ko'chsa — stadion ham o'sha hududga o'tadi
+        const placed = await this.placement.place(change.value);
+        if (!placed.ok) throw new LocationOutsideCoverageError('Location is outside coverage');
+        const movedCity = placed.value.cityId !== venue.cityId;
+        venue.relocate(
+          {
+            pin: {
+              location: change.value,
+              source: change.source ?? null,
+              accuracyM: change.accuracyM ?? null,
+            },
+            cityId: placed.value.cityId,
+            districtId: placed.value.districtId,
+          },
+          now,
+        );
+        notifyAdmins = venue.isPublic && movedCity;
         break;
+      }
       case 'district':
         venue.setDistrict(change.value, now);
         break;

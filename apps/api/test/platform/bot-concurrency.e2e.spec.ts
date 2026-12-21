@@ -47,7 +47,7 @@ describe('Bot concurrency (e2e): one chat — one update at a time', () => {
   it('double-tapping the final "Yes" of onboarding creates exactly one venue', async () => {
     await owner.press('cat:new');
     await owner.send('Parallel Arena');
-    await owner.send('5-mikrorayon, 21-maktab orqasida');
+    await owner.sendLocation(40.8447, 69.5983);
     await owner.press('cat:onb:h:8:0');
     await owner.send('150');
     const before = calls.length;

@@ -26,11 +26,18 @@ export interface CityDocument {
   _id: Types.ObjectId;
   slug: string;
   name: LocalizedDoc;
+  /** Eski (admin qo'shgan) hujjatlarda yo'q */
+  externalRef?: string | null;
   timezone: string;
   center: GeoJsonPoint | null;
   isActive: boolean;
   order: number;
-  districts: { _id: Types.ObjectId; name: LocalizedDoc; isActive: boolean }[];
+  districts: {
+    _id: Types.ObjectId;
+    name: LocalizedDoc;
+    isActive: boolean;
+    externalRef?: string | null;
+  }[];
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -40,13 +47,18 @@ export const CitySchema = new Schema<CityDocument>(
   {
     slug: { type: String, required: true },
     name: { type: Localized, required: true },
+    externalRef: { type: String, default: null },
     timezone: { type: String, required: true },
     center: { type: Point, default: null },
     isActive: { type: Boolean, required: true },
     order: { type: Number, default: 0 },
     districts: [
       new Schema(
-        { name: { type: Localized, required: true }, isActive: { type: Boolean, required: true } },
+        {
+          name: { type: Localized, required: true },
+          isActive: { type: Boolean, required: true },
+          externalRef: { type: String, default: null },
+        },
         { _id: true },
       ),
     ],
@@ -57,6 +69,15 @@ export const CitySchema = new Schema<CityDocument>(
   { collection: 'cities', versionKey: false },
 );
 CitySchema.index({ slug: 1 }, { unique: true, name: 'uniq_slug' });
+// Bitta viloyat — bitta shahar yozuvi (lokatsiyadan parallel yaratishda dublikat bo'lmaydi)
+CitySchema.index(
+  { externalRef: 1 },
+  {
+    unique: true,
+    name: 'uniq_external_ref',
+    partialFilterExpression: { externalRef: { $type: 'string' } },
+  },
+);
 CitySchema.index({ isActive: 1, order: 1 }, { name: 'active_order' });
 
 export interface LandmarkDocument {

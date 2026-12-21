@@ -6,7 +6,13 @@ import { CatalogQueries } from '../../src/modules/catalog/application/catalog.qu
 import { RegisterVenueUseCase } from '../../src/modules/catalog/application/register-venue.use-case.js';
 import { VenueManagementService } from '../../src/modules/catalog/application/venue-management.service.js';
 import type { VenueId } from '../../src/modules/catalog/domain/venue.js';
-import { type CityView, GeographyAdminService } from '../../src/modules/geography/index.js';
+import {
+  type CityId,
+  type CityView,
+  GeographyAdminService,
+  GeographyQueries,
+  LocationPlacementService,
+} from '../../src/modules/geography/index.js';
 import { OpeningHours } from '../../src/modules/scheduling/index.js';
 import { createTestApp, type Infra, startInfra } from '../support/test-app.js';
 
@@ -50,7 +56,10 @@ describe('Catalog: onboarding, review and search (e2e) — phase 2 DoD', () => {
     manage = app.get(VenueManagementService);
     queries = app.get(CatalogQueries);
     const geo = app.get(GeographyAdminService);
-    city = await geo.createCity({ name: localizedText({ uz: 'Olmaliq', ru: 'Алмалык' }) });
+    // Lokatsiyadan avtomatik: Toshkent viloyati (shahar) → Olmaliq shahri (hudud)
+    const placed = await app.get(LocationPlacementService).place(at(0));
+    if (!placed.ok) throw new Error(placed.error);
+    city = (await app.get(GeographyQueries).getCity(placed.value.cityId as CityId)) as CityView;
     await geo.addLandmark({
       cityId: city.id,
       name: localizedText({ uz: 'Markaziy bozor', ru: 'Центральный рынок' }),

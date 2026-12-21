@@ -133,14 +133,19 @@ export class TelegramUserSim {
     } as Omit<Update, 'update_id'>);
   }
 
-  sendLocation(latitude: number, longitude: number) {
+  /** `accuracy` — Telegram "joriy joylashuv" (GPS) beradigan `horizontal_accuracy`; xaritadan tanlanganda yo'q */
+  sendLocation(latitude: number, longitude: number, accuracy?: number) {
     return this.act({
       message: {
         message_id: nextUpdateId(),
         date: Math.floor(Date.now() / 1000),
         chat: this.chat,
         from: this.from,
-        location: { latitude, longitude },
+        location: {
+          latitude,
+          longitude,
+          ...(accuracy !== undefined ? { horizontal_accuracy: accuracy } : {}),
+        },
       },
     } as Omit<Update, 'update_id'>);
   }

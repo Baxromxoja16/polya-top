@@ -293,7 +293,7 @@ describe('Identity bot (e2e): TZ ID-1…ID-6', () => {
 
     it('free text is treated as a search query (no cities yet → explains)', async () => {
       expect(texts(await sim(1001).send('salom'))).toEqual([
-        "Hozircha bot ishlaydigan shaharlar qo'shilmagan.",
+        "Hozircha bot ishlaydigan hududlar yo'q.",
       ]);
     });
 

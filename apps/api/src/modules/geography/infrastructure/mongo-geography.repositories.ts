@@ -5,7 +5,12 @@ import { type Model, Types } from 'mongoose';
 import { isDuplicateKeyError, saveVersioned } from '../../../platform/database/versioned-save.js';
 import { City, type CityId, type DistrictId } from '../domain/city.js';
 import { Landmark, type LandmarkId } from '../domain/landmark.js';
-import { CityRepository, CitySlugTakenError, LandmarkRepository } from '../domain/repositories.js';
+import {
+  CityRefTakenError,
+  CityRepository,
+  CitySlugTakenError,
+  LandmarkRepository,
+} from '../domain/repositories.js';
 import {
   CITY_MODEL,
   type CityDocument,
@@ -34,6 +39,10 @@ export class MongoCityRepository extends CityRepository implements OnModuleInit 
     return toCity(await this.model.findOne({ slug }).lean<CityDocument>().exec());
   }
 
+  async findByExternalRef(externalRef: string): Promise<City | null> {
+    return toCity(await this.model.findOne({ externalRef }).lean<CityDocument>().exec());
+  }
+
   async list(filter: { activeOnly?: boolean } = {}): Promise<City[]> {
     const docs = await this.model
       .find(filter.activeOnly ? { isActive: true } : {})
@@ -47,6 +56,8 @@ export class MongoCityRepository extends CityRepository implements OnModuleInit 
     try {
       await saveVersioned(this.model, toCityDoc(city), city.version);
     } catch (error) {
+      if (isDuplicateKeyError(error) && error.keyPattern && 'externalRef' in error.keyPattern)
+        throw new CityRefTakenError('City for this area exists', { ref: city.externalRef });
       if (isDuplicateKeyError(error))
         throw new CitySlugTakenError('City slug is taken', { slug: city.slug });
       throw error;
@@ -90,6 +101,7 @@ function toCityDoc(city: City): CityDocument {
     _id: oid(city.id),
     slug: city.slug,
     name: { ...city.name },
+    externalRef: city.externalRef,
     timezone: city.timezone,
     center: city.center?.toGeoJson() ?? null,
     isActive: city.isActive,
@@ -98,6 +110,7 @@ function toCityDoc(city: City): CityDocument {
       _id: oid(d.id),
       name: { ...d.name },
       isActive: d.isActive,
+      externalRef: d.externalRef,
     })),
     createdAt: city.createdAt,
     updatedAt: city.updatedAt,
@@ -112,6 +125,7 @@ function toCity(doc: CityDocument | null): City | null {
     {
       slug: doc.slug,
       name: doc.name,
+      externalRef: doc.externalRef ?? null,
       timezone: doc.timezone,
       center: doc.center ? GeoPoint.fromGeoJson(doc.center) : null,
       isActive: doc.isActive,
@@ -120,6 +134,7 @@ function toCity(doc: CityDocument | null): City | null {
         id: d._id.toHexString() as DistrictId,
         name: d.name,
         isActive: d.isActive,
+        externalRef: d.externalRef ?? null,
       })),
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,

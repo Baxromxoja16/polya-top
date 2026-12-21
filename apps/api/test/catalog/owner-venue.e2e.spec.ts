@@ -108,9 +108,24 @@ describe('Owner venue management via bot (e2e): TZ VC-2b, VC-2c, EC-O5, EC-D1', 
 
   it('location → +20%', async () => {
     await owner.press(`cat:e:location:${venueId}`);
-    await owner.sendLocation(40.8447, 69.5983);
+    await owner.sendLocation(40.8447, 69.5983, 8);
     expect(await venue()).toMatchObject({
       location: { type: 'Point', coordinates: [69.5983, 40.8447] },
+      locationSource: 'GPS',
+      locationAccuracyM: 8,
+      completeness: 70,
+    });
+  });
+
+  it('location can be corrected with plain coordinates (map point, no GPS)', async () => {
+    await owner.press(`cat:e:location:${venueId}`);
+    expect(texts(await owner.send('stadion yonida'))[0]).toContain('Bu lokatsiya emas');
+    const out = await owner.send('40.8461, 69.6012');
+    expect(out.some((c) => c.method === 'sendLocation')).toBe(true);
+    expect(await venue()).toMatchObject({
+      location: { type: 'Point', coordinates: [69.6012, 40.8461] },
+      locationSource: 'LINK',
+      locationAccuracyM: null,
       completeness: 70,
     });
   });
