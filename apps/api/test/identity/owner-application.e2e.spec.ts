@@ -17,7 +17,7 @@ const APPLICANT = 930_001;
 const OWNER_LABEL = '🏟 Stadion egasiman';
 
 /**
- * TZ VC-1 (bitta oqim): Owner bo'lmagan foydalanuvchi telefon → 5 qadamli usta orqali ariza beradi,
+ * TZ VC-1 (bitta oqim): Owner bo'lmagan foydalanuvchi telefon → 4 qadamli usta orqali ariza beradi,
  * admin BITTA kartochkani tasdiqlaydi — stadion ochiladi va OWNER roli beriladi.
  */
 describe('Owner application (e2e): TZ VC-1 single flow', () => {
@@ -31,11 +31,10 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
   const roles = async (telegramId: number) =>
     (await db.collection('users').findOne({ telegramId }))?.roles;
 
-  /** 1/5 → 5/5: nom, lokatsiya (Olmaliq), orientir, ish vaqti (tayyor tugma), narx */
+  /** 1/4 → 4/4: nom, lokatsiya (Olmaliq), ish vaqti (tayyor tugma), narx */
   const fillWizard = async (u: TelegramUserSim, name: string) => {
     await u.send(name);
     await u.sendLocation(40.8447, 69.5983);
-    await u.send('5-mikrorayon, 21-maktab orqasida');
     await u.press('cat:onb:h:8:0');
     return u.send('150000');
   };
@@ -66,7 +65,7 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
 
   let reviewButtons: string[] = [];
 
-  it('asks for a phone first, then goes straight into the 5-step venue wizard', async () => {
+  it('asks for a phone first, then goes straight into the 4-step venue wizard', async () => {
     const u = sim(APPLICANT);
     await u.send('/start');
     const asked = await u.send(OWNER_LABEL);
@@ -75,7 +74,7 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
     const out = await u.shareContact('998935551122');
     const t = texts(out);
     expect(t.some((x) => x.includes("Stadion egasi bo'lish uchun ariza"))).toBe(true);
-    expect(t.at(-1)).toMatch(/^1\/5\. Polya nomini yozing/);
+    expect(t.at(-1)).toMatch(/^1\/4\. Polya nomini yozing/);
   });
 
   it('wizard steps are validated just like for an owner', async () => {
@@ -92,7 +91,8 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
     expect(card).toContain('Stadion egasi arizasi');
     expect(card).toContain('🏟 Olmaliq Arena');
     expect(card).toContain('🗺 Toshkent viloyati · Olmaliq shahri');
-    expect(card).toContain('📍 5-mikrorayon, 21-maktab orqasida');
+    // Orientir so'ralmaydi — hudud nomi; egasi keyin tahrirlaydi
+    expect(card).toContain('📍 Olmaliq shahri, Toshkent viloyati');
     expect(card).toContain('🕒 08:00–00:00');
     expect(card).toContain("💰 150 000 so'm/soat");
     expect(card).toContain('📱 +998 93 555 11 22');
@@ -155,7 +155,7 @@ describe('Owner application (e2e): TZ VC-1 single flow', () => {
     const out = await sim(ADMIN_A).press(reject);
     expect(to(930_002, out)[0]?.payload.text).toContain('arizangiz rad etildi');
     expect(await roles(930_002)).toEqual(['PLAYER']);
-    expect(texts(await u.send(OWNER_LABEL)).at(-1)).toMatch(/^1\/5\. Polya nomini yozing/);
+    expect(texts(await u.send(OWNER_LABEL)).at(-1)).toMatch(/^1\/4\. Polya nomini yozing/);
   });
 
   it('an existing owner adding another venue is not treated as an applicant', async () => {

@@ -42,15 +42,15 @@ import {
 import { VenueReview } from '../venue-review.js';
 import { catalogMessages, formatSum } from './catalog.messages.js';
 import { actorOf } from './telegram-actor.js';
-import { isSkipLandmark, pinFromMessage, stadiumLocationKeyboard } from './venue-pin.input.js';
+import { pinFromMessage, stadiumLocationKeyboard } from './venue-pin.input.js';
 
 const ONB = 'catalog.onb';
 /** PhoneGate davomi: raqam olingach ariza ustasi boshlanadi */
 const APPLY = 'catalog.owner.apply';
-type Step = 'name' | 'location' | 'landmark' | 'hours' | 'customHours' | 'price';
+type Step = 'name' | 'location' | 'hours' | 'customHours' | 'price';
 
 /** Lokatsiya olingach istalgan qadamda yangisini yuborib, nuqtani almashtirish mumkin */
-const AFTER_LOCATION: readonly Step[] = ['landmark', 'hours', 'customHours', 'price'];
+const AFTER_LOCATION: readonly Step[] = ['hours', 'customHours', 'price'];
 
 interface Draft {
   step?: Step;
@@ -60,7 +60,7 @@ interface Draft {
   lng?: number;
   src?: LocationSource;
   acc?: number | null;
-  /** null — egasi o'tkazib yubordi (hudud nomi qo'yiladi) */
+  /** Faqat eski qoralamalarda; yangi stadionda orientir keyin tahrirlashda qo'shiladi */
   landmark?: string | null;
   open?: number;
   close?: number;
@@ -77,9 +77,10 @@ const len = (s: string) => [...s.trim()].length;
 const PREMIUM_USAGE = 'Foydalanish: /premium <slug> [kun]\nMasalan: /premium olmaliq-arena 30';
 
 /**
- * TZ VC-1, VC-2: Owner paneli va stadion qo'shish (nom → lokatsiya → orientir → ish vaqti → narx).
+ * TZ VC-1, VC-2: Owner paneli va stadion qo'shish (nom → lokatsiya → ish vaqti → narx).
  * Viloyat va shahar/tuman lokatsiyadan aniqlanadi — egasi faqat nuqtani yuboradi.
- * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" — xuddi shu 5 qadamli usta, natijasi Owner arizasi:
+ * Orientir so'ralmaydi (tezlik uchun): hudud nomi qo'yiladi, egasi keyin tahrirlashda yozadi.
+ * Owner bo'lmaganlar uchun "🏟 Stadion egasiman" — xuddi shu 4 qadamli usta, natijasi Owner arizasi:
  * admin BITTA kartochkani tasdiqlaydi — stadion ochiladi va OWNER roli beriladi.
  * Faqat xodimlar (STAFF) uchun shu tugmani StaffBotFeature oldinroq ushlaydi.
  */
@@ -289,16 +290,6 @@ export class OwnerOnboardingBotFeature implements BotFeature {
         return void (await ctx.reply(m.locationNotText, {
           reply_markup: stadiumLocationKeyboard(ctx),
         }));
-      case 'landmark':
-        if (isSkipLandmark(text)) {
-          this.saveDraft(ctx, { ...draft, landmark: null });
-          return this.ask(ctx, 'hours');
-        }
-        if (len(text) < LIMITS.landmarkMin || len(text) > LIMITS.landmarkMax) {
-          return void (await ctx.reply(m.invalidLandmark));
-        }
-        this.saveDraft(ctx, { ...draft, landmark: text.trim() });
-        return this.ask(ctx, 'hours');
       case 'hours':
       case 'customHours':
         try {
@@ -353,7 +344,7 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     const step = draft.step ?? 'location';
     if (step === 'location') {
       await ctx.reply(m.locationDetected(area));
-      return this.ask(ctx, 'landmark');
+      return this.ask(ctx, 'hours');
     }
     await ctx.reply(m.locationUpdated(area));
     await this.ask(ctx, step);
@@ -364,7 +355,6 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     if (!draft.name) return this.ask(ctx, 'name');
     // Lokatsiya qadami qo'shilishidan oldingi qoralama — lokatsiyani so'raymiz
     if (draft.lat === undefined) return this.ask(ctx, 'location');
-    if (draft.landmark === undefined) return this.ask(ctx, 'landmark');
     this.saveDraft(ctx, { ...draft, open: hours.openHour, close: hours.closeHour });
     // TZ EC-O3: yarim tundan o'tadigan vaqt aniq ko'rsatiladi
     await ctx.reply(catalogMessages[ctx.lang].hoursChosen(hours.format(), hours.crossesMidnight));
@@ -374,12 +364,7 @@ export class OwnerOnboardingBotFeature implements BotFeature {
   private async submit(ctx: BotContext, amount: number): Promise<void> {
     const m = catalogMessages[ctx.lang];
     const draft = this.draft(ctx);
-    if (
-      !draft.name ||
-      draft.landmark === undefined ||
-      draft.open === undefined ||
-      draft.close === undefined
-    ) {
+    if (!draft.name || draft.open === undefined || draft.close === undefined) {
       return this.ask(ctx, 'name');
     }
     if (draft.lat === undefined || draft.lng === undefined) return this.ask(ctx, 'location');
@@ -394,7 +379,8 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     const result = await this.register_.execute({
       actor: actorOf(ctx),
       name: draft.name,
-      landmarkText: draft.landmark,
+      // Eski qoralamada yozilgan orientir saqlanadi; aks holda hudud nomi (keyin tahrirlanadi)
+      landmarkText: draft.landmark ?? null,
       pin: {
         location: GeoPoint.of(draft.lat, draft.lng),
         source: draft.src ?? null,
@@ -453,15 +439,6 @@ export class OwnerOnboardingBotFeature implements BotFeature {
     if (step === 'name') return void (await ctx.reply(m.askName, { reply_markup: cancel }));
     if (step === 'location')
       return void (await ctx.reply(m.askLocation, { reply_markup: stadiumLocationKeyboard(ctx) }));
-    if (step === 'landmark') {
-      const skip = new Keyboard()
-        .text(m.btnSkipLandmark)
-        .row()
-        .text(coreMessages[ctx.lang].cancel)
-        .resized()
-        .oneTime();
-      return void (await ctx.reply(m.askLandmark, { reply_markup: skip }));
-    }
     if (step === 'customHours')
       return void (await ctx.reply(m.askCustomHours, { reply_markup: cancel }));
     if (step === 'price') return void (await ctx.reply(m.askPrice, { reply_markup: cancel }));
@@ -512,7 +489,10 @@ export class OwnerOnboardingBotFeature implements BotFeature {
   }
 
   private draft(ctx: BotContext): Draft {
-    return (ctx.session.drafts?.[ONB] as Draft | undefined) ?? {};
+    const stored = (ctx.session.drafts?.[ONB] as Draft | undefined) ?? {};
+    // Orientir qadami olib tashlanishidan oldingi qoralama — ish vaqtidan davom etadi
+    if ((stored.step as string | undefined) === 'landmark') return { ...stored, step: 'hours' };
+    return stored;
   }
 
   private saveDraft(ctx: BotContext, draft: Draft | undefined): void {

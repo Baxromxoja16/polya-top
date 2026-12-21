@@ -30,9 +30,3 @@ export function stadiumLocationKeyboard(ctx: BotContext): Keyboard {
     .resized()
     .oneTime();
 }
-
-/** Orientir qadamidagi "⏭ O'tkazib yuborish" tugmasi (til almashgan bo'lsa ham) */
-export function isSkipLandmark(text: string): boolean {
-  const t = text.trim();
-  return t === catalogMessages.uz.btnSkipLandmark || t === catalogMessages.ru.btnSkipLandmark;
-}
