@@ -22,33 +22,40 @@ export const catalogMessages = defineMessages(
     resumeDraft: (name: string) => `Sizda tugallanmagan stadion bor: «${name}». Davom ettiramizmi?`,
     btnResume: '▶️ Davom ettirish',
     btnRestart: '🆕 Yangidan boshlash',
-    askName: '1/5. Polya nomini yozing (masalan: «Olmaliq Arena»):',
+    askName: '1/4. Polya nomini yozing (masalan: «Olmaliq Arena»):',
     invalidName: "❌ Nom 2–60 belgidan iborat bo'lishi kerak. Qayta yozing:",
     askLocation:
-      "2/5. 📍 Stadion lokatsiyasini yuboring — viloyat va shahar/tumanni o'zimiz aniqlaymiz.\n\n" +
-      "Stadion yonida bo'lsangiz — pastdagi tugmani bosing. Aks holda 📎 → Lokatsiya orqali xaritada belgilang.",
-    btnSendLocation: '📍 Lokatsiyani yuborish',
+      '2/4. 📍 Stadion qayerda joylashgan?\n\n' +
+      '• Stadion yonidamisiz — pastdagi «📍 Men hozir stadiondaman» tugmasini bosing.\n' +
+      "• Boshqa joydamisiz — 📎 → Lokatsiya → xaritani surib, pinni stadion ustiga qo'ying → Yuborish.\n" +
+      '• Yoki Google / Yandex / 2GIS xarita havolasini tashlang.\n\n' +
+      "Viloyat va shahar/tumanni o'zimiz aniqlaymiz.",
+    btnAtStadium: '📍 Men hozir stadiondaman',
     locationNotText:
-      '📍 Lokatsiyani matn bilan emas, Telegram lokatsiyasi sifatida yuboring: 📎 → Lokatsiya.',
-    locationDetected: (area: string) => `✅ Joylashuv: ${area}`,
+      "📍 Bu lokatsiya emas. Stadion yonida bo'lsangiz — pastdagi tugmani bosing, aks holda " +
+      '📎 → Lokatsiya orqali xaritada belgilang yoki xarita havolasini tashlang.',
+    mapLinkUnreadable:
+      "❌ Havoladan stadion nuqtasini o'qiy olmadim. 📎 → Lokatsiya orqali xaritada belgilang " +
+      'yoki koordinatani yozing (masalan: 41.3111, 69.2797).',
+    locationDetected: (area: string) =>
+      `✅ ${area}\nNoto'g'ri bo'lsa — shunchaki boshqa lokatsiya yuboring.`,
+    locationUpdated: (area: string) => `✅ Lokatsiya yangilandi: ${area}`,
     outsideCoverage:
       "❌ Bu lokatsiya O'zbekiston hududida emas. Stadion turgan joyni xaritada belgilab, qayta yuboring:",
-    askLandmark:
-      '3/5. Orientir — odamlar qanday topadi? (masalan: «5-mikrorayon, 21-maktab orqasida»)',
-    invalidLandmark: "❌ Orientir kamida 5 belgidan iborat bo'lishi kerak. Qayta yozing:",
-    askHours: "4/5. Ish vaqti (har kuni bir xil, keyin o'zgartirish mumkin):",
+    askHours: "3/4. Ish vaqti (har kuni bir xil, keyin o'zgartirish mumkin):",
     btnOtherHours: '✏️ Boshqa',
     askCustomHours: 'Ish vaqtini yozing, masalan: «08-23» yoki «16:00-02:00»:',
     invalidHours: '❌ Tushunmadim. Butun soatlarda yozing, masalan «08-23» yoki «16-02»:',
     hoursChosen: (hours: string, overnight: boolean) =>
       `🕒 Ish vaqti: ${hours}${overnight ? ' (yarim tundan keyin ertasi kungacha)' : ''}`,
-    askPrice: "5/5. 1 soatlik narx (so'mda), masalan: «150000» yoki «150k»:",
+    askPrice: "4/4. 1 soatlik narx (so'mda), masalan: «150000» yoki «150k»:",
     invalidPrice: "❌ Narxni tushunmadim. Masalan: «150000», «150 000 so'm» yoki «150k»:",
     confirmPrice: (price: string) => `${price} so'm demoqchimisiz?`,
     btnYes: '✅ Ha',
     submitted: (name: string) =>
       `✅ «${name}» yuborildi! Admin tasdiqlagach qidiruvda ko'rinadi.\n\n` +
-      "📊 Profil: 50% to'ldirilgan.\nKeyingi qadam: rasm qo'shing (+20%).",
+      "📊 Profil: 50% to'ldirilgan.\nKeyingi qadam: rasm qo'shing (+20%).\n" +
+      "📍 Orientirni (masalan: «21-maktab orqasida») «⚙️ Boshqarish» orqali qo'shishingiz mumkin.",
     btnManage: '⚙️ Boshqarish',
     phoneRequired: "Stadion qo'shish uchun telefon raqamingiz kerak.",
     cityRequired: 'Avval sozlamalarda shahringizni tanlang: ⚙️ Sozlamalar → 🏙 Shahar.',
@@ -59,7 +66,7 @@ export const catalogMessages = defineMessages(
     // --- Stadion egasi arizasi (TZ VC-1: bitta oqim) ---
     applyIntro:
       "🏟 Stadion egasi bo'lish uchun ariza.\n\n" +
-      "Stadioningiz haqida 5 ta savolga javob bering. Admin tasdiqlagach, siz stadion egasi bo'lasiz va stadioningiz qidiruvda ko'rinadi.",
+      "Stadioningiz haqida 4 ta savolga javob bering. Admin tasdiqlagach, siz stadion egasi bo'lasiz va stadioningiz qidiruvda ko'rinadi.",
     applyPending: "⏳ Arizangiz ko'rib chiqilmoqda. Tasdiqlangach xabar beramiz.",
     applySubmitted: (name: string) =>
       `✅ Arizangiz qabul qilindi: «${name}».\n\n` +
@@ -124,31 +131,39 @@ export const catalogMessages = defineMessages(
     resumeDraft: (name) => `У вас есть незавершённый стадион: «${name}». Продолжим?`,
     btnResume: '▶️ Продолжить',
     btnRestart: '🆕 Начать заново',
-    askName: '1/5. Напишите название поля (например: «Olmaliq Arena»):',
+    askName: '1/4. Напишите название поля (например: «Olmaliq Arena»):',
     invalidName: '❌ Название должно содержать 2–60 символов. Напишите ещё раз:',
     askLocation:
-      '2/5. 📍 Отправьте локацию стадиона — область и город/район определим сами.\n\n' +
-      'Если вы рядом со стадионом — нажмите кнопку ниже. Иначе отметьте точку на карте: 📎 → Геопозиция.',
-    btnSendLocation: '📍 Отправить локацию',
-    locationNotText: '📍 Отправьте локацию не текстом, а геопозицией Telegram: 📎 → Геопозиция.',
-    locationDetected: (area) => `✅ Расположение: ${area}`,
+      '2/4. 📍 Где находится стадион?\n\n' +
+      '• Вы рядом со стадионом — нажмите кнопку «📍 Я сейчас на стадионе» ниже.\n' +
+      '• Вы в другом месте — 📎 → Геопозиция → передвиньте карту, поставьте метку на стадион → Отправить.\n' +
+      '• Или пришлите ссылку Google / Яндекс / 2GIS.\n\n' +
+      'Область и город/район определим сами.',
+    btnAtStadium: '📍 Я сейчас на стадионе',
+    locationNotText:
+      '📍 Это не локация. Если вы у стадиона — нажмите кнопку ниже, иначе отметьте точку ' +
+      'на карте: 📎 → Геопозиция, или пришлите ссылку на карту.',
+    mapLinkUnreadable:
+      '❌ Не удалось прочитать точку из ссылки. Отметьте стадион на карте: 📎 → Геопозиция ' +
+      'или напишите координаты (например: 41.3111, 69.2797).',
+    locationDetected: (area) => `✅ ${area}\nЕсли неверно — просто отправьте другую локацию.`,
+    locationUpdated: (area) => `✅ Локация обновлена: ${area}`,
     outsideCoverage:
       '❌ Эта локация не на территории Узбекистана. Отметьте место стадиона на карте и отправьте ещё раз:',
-    askLandmark: '3/5. Ориентир — как вас найти? (например: «5-микрорайон, за школой №21»)',
-    invalidLandmark: '❌ Ориентир должен содержать минимум 5 символов. Напишите ещё раз:',
-    askHours: '4/5. Время работы (каждый день одинаково, потом можно изменить):',
+    askHours: '3/4. Время работы (каждый день одинаково, потом можно изменить):',
     btnOtherHours: '✏️ Другое',
     askCustomHours: 'Напишите время работы, например: «08-23» или «16:00-02:00»:',
     invalidHours: '❌ Не понял. Укажите целые часы, например «08-23» или «16-02»:',
     hoursChosen: (hours, overnight) =>
       `🕒 Время работы: ${hours}${overnight ? ' (после полуночи — до следующего дня)' : ''}`,
-    askPrice: '5/5. Цена за 1 час (в сумах), например: «150000» или «150k»:',
+    askPrice: '4/4. Цена за 1 час (в сумах), например: «150000» или «150k»:',
     invalidPrice: '❌ Не понял цену. Например: «150000», «150 000 сум» или «150k»:',
     confirmPrice: (price) => `Вы имели в виду ${price} сум?`,
     btnYes: '✅ Да',
     submitted: (name) =>
       `✅ «${name}» отправлен! После одобрения администратором он появится в поиске.\n\n` +
-      '📊 Профиль заполнен на 50%.\nДальше: добавьте фото (+20%).',
+      '📊 Профиль заполнен на 50%.\nДальше: добавьте фото (+20%).\n' +
+      '📍 Ориентир (например: «за школой №21») можно добавить в «⚙️ Управление».',
     btnManage: '⚙️ Управление',
     phoneRequired: 'Чтобы добавить стадион, нужен ваш номер телефона.',
     cityRequired: 'Сначала выберите город в настройках: ⚙️ Настройки → 🏙 Город.',
@@ -158,7 +173,7 @@ export const catalogMessages = defineMessages(
 
     applyIntro:
       '🏟 Заявка на роль владельца стадиона.\n\n' +
-      'Ответьте на 5 вопросов о стадионе. После одобрения администратором вы станете владельцем, а стадион появится в поиске.',
+      'Ответьте на 4 вопроса о стадионе. После одобрения администратором вы станете владельцем, а стадион появится в поиске.',
     applyPending: '⏳ Ваша заявка на рассмотрении. Сообщим, когда её одобрят.',
     applySubmitted: (name) =>
       `✅ Заявка принята: «${name}».\n\n` +

@@ -29,6 +29,20 @@ export const PROFILE_GAP_POINTS: Record<ProfileGap, number> = {
   DESCRIPTION: 10,
 };
 
+/**
+ * GPS — "Men hozir stadiondaman" (joriy joylashuv, aniqlik bilan);
+ * MAP — xaritada qo'lda belgilangan nuqta; LINK — Google/Yandex havolasi yoki koordinata matni.
+ */
+export type LocationSource = 'GPS' | 'MAP' | 'LINK';
+export const LOCATION_SOURCES: readonly LocationSource[] = ['GPS', 'MAP', 'LINK'];
+
+/** Stadion nuqtasi va u qanday olingani */
+export interface VenuePin {
+  location: GeoPoint;
+  source: LocationSource | null;
+  accuracyM?: number | null;
+}
+
 export class InvalidVenueError extends DomainError {
   readonly code = 'INVALID_VENUE';
 }
@@ -51,6 +65,10 @@ export interface VenueProps {
   cityId: string;
   districtId: string | null;
   location: GeoPoint | null;
+  /** Lokatsiya qanday olingan — statistika va sifat nazorati uchun (eski stadionlarda null) */
+  locationSource: LocationSource | null;
+  /** GPS aniqligi (metr) — faqat Telegram berganda */
+  locationAccuracyM: number | null;
   description: string | null;
   phones: PhoneNumber[];
   amenities: Amenity[];
@@ -100,7 +118,7 @@ export class Venue extends AggregateRoot<VenueId> {
     cityId: string;
     /** Lokatsiyadan aniqlangan shahar/tuman */
     districtId?: string | null;
-    location?: GeoPoint | null;
+    pin?: VenuePin | null;
     ownerPhone: PhoneNumber;
     now: Date;
   }): Venue {
@@ -113,7 +131,9 @@ export class Venue extends AggregateRoot<VenueId> {
         landmarkText: validLandmark(params.landmarkText),
         cityId: params.cityId,
         districtId: params.districtId ?? null,
-        location: params.location ?? null,
+        location: params.pin?.location ?? null,
+        locationSource: params.pin?.source ?? null,
+        locationAccuracyM: params.pin ? validAccuracy(params.pin.accuracyM) : null,
         description: null,
         phones: [params.ownerPhone],
         amenities: [],
@@ -166,6 +186,12 @@ export class Venue extends AggregateRoot<VenueId> {
   }
   get location(): GeoPoint | null {
     return this.#p.location;
+  }
+  get locationSource(): LocationSource | null {
+    return this.#p.locationSource;
+  }
+  get locationAccuracyM(): number | null {
+    return this.#p.locationAccuracyM;
   }
   get description(): string | null {
     return this.#p.description;
@@ -328,15 +354,16 @@ export class Venue extends AggregateRoot<VenueId> {
 
   setLocation(location: GeoPoint, now: Date): void {
     this.#p.location = location;
+    this.#p.locationSource = null;
+    this.#p.locationAccuracyM = null;
     this.touch(now);
   }
 
   /** Lokatsiya o'zgardi — shahar va hudud ham shu lokatsiyadan qayta aniqlangan. */
-  relocate(
-    place: { location: GeoPoint; cityId: string; districtId: string | null },
-    now: Date,
-  ): void {
-    this.#p.location = place.location;
+  relocate(place: { pin: VenuePin; cityId: string; districtId: string | null }, now: Date): void {
+    this.#p.location = place.pin.location;
+    this.#p.locationSource = place.pin.source;
+    this.#p.locationAccuracyM = validAccuracy(place.pin.accuracyM);
     this.#p.cityId = place.cityId;
     this.#p.districtId = place.districtId;
     this.touch(now);
@@ -419,6 +446,13 @@ function validName(name: string): string {
     });
   }
   return value;
+}
+
+/** Telegram aniqligi 0…1500 m; boshqa qiymat — noma'lum */
+function validAccuracy(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  if (value < 0 || value > 1500) return null;
+  return Math.round(value);
 }
 
 /** TZ EC-O4: orientir kamida 5 belgi */

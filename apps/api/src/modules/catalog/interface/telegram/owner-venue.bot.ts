@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DomainError, GeoPoint, Money, zonedParts } from '@polya/shared-kernel';
+import { DomainError, Money, zonedParts } from '@polya/shared-kernel';
 import { type Composer, InlineKeyboard, Keyboard } from 'grammy';
 import type { BotContext } from '../../../../platform/telegram/bot-context.js';
 import {
@@ -13,7 +13,7 @@ import { hasRole } from '../../../../platform/telegram/guards.js';
 import { isMainMenuLabel } from '../../../../platform/telegram/main-menu.js';
 import { TelegramMessenger } from '../../../../platform/telegram/telegram-messenger.js';
 import { showMessage } from '../../../../platform/telegram/ui.js';
-import { type CityId, GeographyQueries } from '../../../geography/index.js';
+import { type CityId, GeographyQueries, MapLinkReader } from '../../../geography/index.js';
 import { IdentityQueries } from '../../../identity/index.js';
 import { OpeningHours, parsePriceInput } from '../../../scheduling/index.js';
 import { ForbiddenError, NotFoundError } from '../../application/actor.js';
@@ -28,13 +28,14 @@ import {
   VenueManagementService,
 } from '../../application/venue-management.service.js';
 import { PITCH_FORMATS, type PitchId, SURFACES } from '../../domain/pitch.js';
-import { AMENITIES, type Amenity, type VenueId } from '../../domain/venue.js';
+import { AMENITIES, type Amenity, type VenueId, type VenuePin } from '../../domain/venue.js';
 import { catalogMessages, formatSum } from './catalog.messages.js';
 import { statusLabel } from './owner-onboarding.bot.js';
 import { ownerVenueMessages } from './owner-venue.messages.js';
 import { warnScheduleConflicts } from './schedule-conflicts.view.js';
 import { actorOf } from './telegram-actor.js';
 import { AMENITY_LABELS, SURFACE_LABELS } from './venue-labels.js';
+import { pinFromMessage, stadiumLocationKeyboard } from './venue-pin.input.js';
 
 const EDIT = 'catalog.edit';
 type TextField =
@@ -60,6 +61,7 @@ export class OwnerVenueBotFeature implements BotFeature {
     private readonly geography: GeographyQueries,
     private readonly identity: IdentityQueries,
     private readonly messenger: TelegramMessenger,
+    private readonly mapLinks: MapLinkReader,
   ) {}
 
   register(bot: Composer<BotContext>): void {
@@ -168,28 +170,28 @@ export class OwnerVenueBotFeature implements BotFeature {
     owner.on('message:text', async (ctx, next) => {
       const step = ctx.session.awaiting;
       if (step?.kind !== EDIT || isMainMenuLabel(ctx.message.text)) return next();
+      const venueId = step.data?.venueId as string;
+      if (step.data?.field === 'location') {
+        // Google/Yandex/2GIS havolasi yoki "kenglik, uzunlik"
+        return this.guard(ctx, async () => {
+          const read = await this.mapLinks.read(ctx.message.text, { allowPlain: true });
+          if (read.kind !== 'point') {
+            const m = catalogMessages[ctx.lang];
+            const text = read.kind === 'none' ? m.locationNotText : m.mapLinkUnreadable;
+            return void (await ctx.reply(text, { reply_markup: stadiumLocationKeyboard(ctx) }));
+          }
+          await ctx.replyWithLocation(read.point.lat, read.point.lng);
+          await this.saveLocation(ctx, venueId, { location: read.point, source: 'LINK' });
+        });
+      }
       await this.guard(ctx, () => this.onText(ctx, step.data ?? {}, ctx.message.text));
     });
     owner.on('message:location', async (ctx, next) => {
       const step = ctx.session.awaiting;
       if (step?.kind !== EDIT || step.data?.field !== 'location') return next();
-      const { latitude, longitude } = ctx.message.location;
-      await this.guard(ctx, async () => {
-        try {
-          await this.edit(ctx, step.data?.venueId as string, {
-            kind: 'location',
-            value: GeoPoint.of(latitude, longitude),
-          });
-        } catch (error) {
-          // Kutish holati saqlanadi — egasi to'g'ri lokatsiyani qayta yuborishi mumkin
-          if (error instanceof LocationOutsideCoverageError)
-            return void (await ctx.reply(catalogMessages[ctx.lang].outsideCoverage));
-          throw error;
-        }
-        ctx.session.awaiting = undefined;
-        await sendMainMenu(ctx, ownerVenueMessages[ctx.lang].saved);
-        await this.showVenue(ctx, step.data?.venueId as string, true);
-      });
+      await this.guard(ctx, () =>
+        this.saveLocation(ctx, step.data?.venueId as string, pinFromMessage(ctx.message)),
+      );
     });
     owner.on('message:photo', async (ctx, next) => {
       const step = ctx.session.awaiting;
@@ -359,12 +361,7 @@ export class OwnerVenueBotFeature implements BotFeature {
     const cancel = new Keyboard().text(coreMessages[ctx.lang].cancel).resized().oneTime();
     if (field === 'location') {
       return void (await ctx.reply(m.askLocation, {
-        reply_markup: new Keyboard()
-          .requestLocation(m.btnLocation)
-          .row()
-          .text(coreMessages[ctx.lang].cancel)
-          .resized()
-          .oneTime(),
+        reply_markup: stadiumLocationKeyboard(ctx),
       }));
     }
     if (field === 'photos') {
@@ -394,6 +391,25 @@ export class OwnerVenueBotFeature implements BotFeature {
       price: m.askPrice,
     };
     await ctx.reply(prompt[field], { reply_markup: cancel });
+  }
+
+  private async saveLocation(ctx: BotContext, venueId: string, pin: VenuePin): Promise<void> {
+    try {
+      await this.edit(ctx, venueId, {
+        kind: 'location',
+        value: pin.location,
+        source: pin.source,
+        accuracyM: pin.accuracyM ?? null,
+      });
+    } catch (error) {
+      // Kutish holati saqlanadi — egasi to'g'ri lokatsiyani qayta yuborishi mumkin
+      if (error instanceof LocationOutsideCoverageError)
+        return void (await ctx.reply(catalogMessages[ctx.lang].outsideCoverage));
+      throw error;
+    }
+    ctx.session.awaiting = undefined;
+    await sendMainMenu(ctx, ownerVenueMessages[ctx.lang].saved);
+    await this.showVenue(ctx, venueId, true);
   }
 
   private async onText(
