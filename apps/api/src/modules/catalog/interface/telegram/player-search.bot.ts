@@ -25,6 +25,8 @@ const SEARCH = 'catalog.search';
 const AWAIT_NEARBY = 'catalog.nearby';
 const PAGE = 5;
 
+const wrapIndex = (index: number, total: number) => ((index % total) + total) % total;
+
 interface SearchState {
   /** Shahar bo'yicha qidiruvda tanlangan shahar (aks holda — foydalanuvchi shahri, CT-5) */
   cityId?: string;
@@ -113,6 +115,12 @@ export class PlayerSearchBotFeature implements BotFeature {
       await ctx.answerCallbackQuery();
       await this.showCard(ctx, ctx.match[1] as string);
     });
+    bot.callbackQuery(/^cat:noop$/, async (ctx) => {
+      await ctx.answerCallbackQuery();
+    });
+    bot.callbackQuery(/^cat:ph:([0-9a-f]{24}):(\d+)$/, async (ctx) => {
+      await this.switchPhoto(ctx, ctx.match[1] as string, Number(ctx.match[2]));
+    });
     bot.callbackQuery(/^cat:loc:([0-9a-f]{24})$/, async (ctx) => {
       const card = await this.catalog.venueCard(ctx.match[1] as string);
       const location = card?.venue.location;
@@ -131,16 +139,25 @@ export class PlayerSearchBotFeature implements BotFeature {
       );
     });
 
-    // TZ VC-8: sevimlilar
-    bot.callbackQuery(/^cat:fav:([0-9a-f]{24})$/, async (ctx) => {
+    // TZ VC-8: sevimlilar (rasm slideri bo'lsa joriy rasm indeksi saqlanadi)
+    bot.callbackQuery(/^cat:fav:([0-9a-f]{24})(?::(\d+))?$/, async (ctx) => {
       const userId = ctx.currentUser?.id;
       if (!userId) return;
       const venueId = ctx.match[1] as string;
+      const rawIndex = ctx.match[2];
       const m = searchMessages[ctx.lang];
       const isFavorite = await this.favorites.toggle(userId, venueId);
+      let photo: { index: number; total: number } | undefined;
+      if (rawIndex !== undefined) {
+        const card = await this.catalog.venueCard(venueId);
+        const total = card?.venue.photos.length ?? 0;
+        if (total > 1) photo = { index: wrapIndex(Number(rawIndex), total), total };
+      }
       await ctx.answerCallbackQuery({ text: isFavorite ? m.favoriteAdded : m.favoriteRemoved });
       await ctx
-        .editMessageReplyMarkup({ reply_markup: this.cardKeyboard(ctx, venueId, isFavorite) })
+        .editMessageReplyMarkup({
+          reply_markup: this.cardKeyboard(ctx, venueId, isFavorite, photo),
+        })
         .catch(() => undefined);
     });
     bot.hears(menuLabels('favorites'), async (ctx) => {
@@ -172,11 +189,18 @@ export class PlayerSearchBotFeature implements BotFeature {
     const favorite = userId ? await this.favorites.isFavorite(userId, card.venue.id) : false;
     const kb = this.cardKeyboard(ctx, card.venue.id, favorite);
     const text = venueCardText(card, ctx.lang);
-    const photo = card.venue.photos[0];
+    const photos = card.venue.photos;
+    const firstPhoto = photos[0];
     // Telegram caption chegarasi 1024 belgi
-    if (photo && text.length <= 1024) {
+    if (firstPhoto && text.length <= 1024) {
       try {
-        await ctx.replyWithPhoto(photo, { caption: text, reply_markup: kb });
+        await ctx.replyWithPhoto(firstPhoto, {
+          caption: text,
+          reply_markup: this.cardKeyboard(ctx, card.venue.id, favorite, {
+            index: 0,
+            total: photos.length,
+          }),
+        });
         return true;
       } catch (error) {
         // file_id faqat uni qabul qilgan botda ishlaydi (boshqa token/bazadan ko'chirilgan rasm) —
@@ -190,6 +214,43 @@ export class PlayerSearchBotFeature implements BotFeature {
     }
     await ctx.reply(text, { reply_markup: kb });
     return true;
+  }
+
+  /** Kartochkadagi rasm slideri: shu xabarning o'zida media'ni almashtiradi */
+  private async switchPhoto(ctx: BotContext, venueId: string, requested: number): Promise<void> {
+    const m = searchMessages[ctx.lang];
+    const card = await this.catalog.venueCard(venueId);
+    const canPreview =
+      card && (card.venue.ownerId === ctx.currentUser?.id || hasRole(ctx, 'ADMIN'));
+    if (!card || (!card.venue.isPublic && !canPreview) || card.venue.photos.length === 0) {
+      await ctx.answerCallbackQuery({ text: m.notAvailable, show_alert: true });
+      return;
+    }
+    const photos = card.venue.photos;
+    const index = wrapIndex(requested, photos.length);
+    const media = photos[index] as string;
+    const text = venueCardText(card, ctx.lang);
+    const userId = ctx.currentUser?.id;
+    const favorite = userId ? await this.favorites.isFavorite(userId, card.venue.id) : false;
+    const kb = this.cardKeyboard(ctx, card.venue.id, favorite, { index, total: photos.length });
+    try {
+      await ctx.editMessageMedia(
+        { type: 'photo', media, ...(text.length <= 1024 ? { caption: text } : {}) },
+        { reply_markup: kb },
+      );
+      await ctx.answerCallbackQuery();
+    } catch (error) {
+      if (!(error instanceof GrammyError && error.error_code === 400)) throw error;
+      if (error.description.includes('message is not modified')) {
+        await ctx.answerCallbackQuery();
+        return;
+      }
+      this.#logger.warn(
+        { venueId: card.venue.id, index, err: error.description },
+        'Venue slider photo rejected',
+      );
+      await ctx.answerCallbackQuery();
+    }
   }
 
   /** Yaqin atrofdagi → shahar bo'yicha: Admin qo'shgan faol shaharlar (Q9) */
@@ -284,14 +345,30 @@ export class PlayerSearchBotFeature implements BotFeature {
     await ctx.reply(`${title}\n\n${lines.join('\n\n')}`, { reply_markup: kb });
   }
 
-  private cardKeyboard(ctx: BotContext, venueId: string, favorite: boolean): InlineKeyboard {
+  private cardKeyboard(
+    ctx: BotContext,
+    venueId: string,
+    favorite: boolean,
+    photo?: { index: number; total: number },
+  ): InlineKeyboard {
     const m = searchMessages[ctx.lang];
-    return new InlineKeyboard()
+    const kb = new InlineKeyboard();
+    if (photo && photo.total > 1) {
+      const prev = wrapIndex(photo.index - 1, photo.total);
+      const next = wrapIndex(photo.index + 1, photo.total);
+      kb.text('◀️', `cat:ph:${venueId}:${prev}`)
+        .text(`${photo.index + 1} / ${photo.total}`, 'cat:noop')
+        .text('▶️', `cat:ph:${venueId}:${next}`)
+        .row();
+    }
+    const favData =
+      photo && photo.total > 1 ? `cat:fav:${venueId}:${photo.index}` : `cat:fav:${venueId}`;
+    return kb
       .text(m.btnSlots, `cat:av:${venueId}`)
       .text(m.btnReviews, `rv:list:${venueId}:0`)
       .row()
       .text(m.btnLocation, `cat:loc:${venueId}`)
-      .text(favorite ? m.btnUnfavorite : m.btnFavorite, `cat:fav:${venueId}`);
+      .text(favorite ? m.btnUnfavorite : m.btnFavorite, favData);
   }
 
   /** TZ CT-5: qidiruv foydalanuvchi shahri doirasida. */
