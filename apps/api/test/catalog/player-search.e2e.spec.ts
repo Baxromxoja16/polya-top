@@ -236,4 +236,35 @@ describe('Player search and venue card (e2e): TZ VC-4…VC-7, EC-O6, EC-O7', () 
     expect(String(card?.payload.text)).toContain('🏟 Olmaliq Arena');
     expect(buttons([card as ApiCall]).length).toBeGreaterThan(0);
   });
+
+  it('photo slider cycles through all venue photos and keeps index on favorite toggle', async () => {
+    const db = app.get<Connection>(getConnectionToken());
+    const venue = await db.collection('venues').findOne({ name: 'Olmaliq Arena' });
+    const venueId = String(venue?._id);
+    const photos = ['photo-1', 'photo-2', 'photo-3'];
+    await db.collection('venues').updateOne({ _id: venue?._id }, { $set: { photos } });
+
+    const opened = await player.press(`cat:c:${venueId}`);
+    expect(opened.find((c) => c.method === 'sendPhoto')?.payload).toMatchObject({
+      photo: 'photo-1',
+    });
+    expect(buttons(opened)).toEqual(
+      expect.arrayContaining([`cat:ph:${venueId}:2`, 'cat:noop', `cat:ph:${venueId}:1`]),
+    );
+
+    const next = await player.press(`cat:ph:${venueId}:1`);
+    expect(next.find((c) => c.method === 'editMessageMedia')?.payload).toMatchObject({
+      media: { type: 'photo', media: 'photo-2' },
+    });
+    expect(buttons(next)).toEqual(
+      expect.arrayContaining([`cat:ph:${venueId}:0`, 'cat:noop', `cat:ph:${venueId}:2`]),
+    );
+
+    const fav = buttons(next).find((b) => b?.startsWith(`cat:fav:${venueId}:`)) as string;
+    expect(fav).toBe(`cat:fav:${venueId}:1`);
+    const toggled = await player.press(fav);
+    expect(buttons(toggled)).toEqual(
+      expect.arrayContaining([`cat:ph:${venueId}:0`, 'cat:noop', `cat:ph:${venueId}:2`]),
+    );
+  });
 });
